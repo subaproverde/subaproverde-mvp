@@ -1,3 +1,4 @@
+import { claimImpact, claimOrderId, claimSituation, claimStatus, shippingCategory, shippingLabels, type LogisticKey } from "@/lib/mlCasePresentation";
 import { NextRequest, NextResponse } from "next/server";
 import { getValidMlAccessToken } from "@/lib/mlToken";
 import { getMediationImpactMetric } from "@/lib/mlReputation";
@@ -7,13 +8,22 @@ type ImpactType = "reclamacoes" | "atrasos" | "cancelamentos" | "mediacoes";
 type CaseStatus = "open" | "closed" | "unknown";
 type ReputationImpact = "impacting" | "not_impacting" | "unknown";
 type RemovalEligibility = "eligible" | "not_eligible" | "unknown";
-type LogisticKey =
-  | "flex"
-  | "agencia_ml"
-  | "correios"
-  | "places"
-  | "mercado_envios"
-  | "outro";
+
+const impactCache = new Map<string, { expires: number; value: ReputationImpact }>();
+
+async function readClaimImpact(account: string, id: string, token: string): Promise<ReputationImpact> {
+  const key = account + ":" + id;
+  const cached = impactCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const reply = await fetchJson("https://api.mercadolibre.com/post-purchase/v1/claims/" + id + "/affects-reputation", token)
+    .catch(() => null);
+  const value = claimImpact(reply?.res.ok ? reply.json?.affects_reputation : null);
+  if (value !== "unknown") {
+    if (impactCache.size >= 2000) impactCache.delete(impactCache.keys().next().value!);
+    impactCache.set(key, { expires: Date.now() + 60_000, value });
+  }
+  return value;
+}
 
 function asArray<T = any>(value: any): T[] {
   if (Array.isArray(value)) return value;
@@ -56,39 +66,8 @@ function timeAgo(dateStr?: string | null) {
   return `${diffD} d`;
 }
 
-function claimTypeOf(c: any): ImpactType {
-  const raw = [
-    c?.type,
-    c?.reason,
-    c?.stage,
-    c?.status,
-    c?.resource,
-    c?.description,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  if (
-    raw.includes("mediation") ||
-    raw.includes("mediacion") ||
-    raw.includes("mediacao") ||
-    raw.includes("mediação") ||
-    raw.includes("mediaciones") ||
-    raw.includes("mediations") ||
-    raw.includes("dispute")
-  ) {
-    return "mediacoes";
-  }
-
-  if (
-    raw.includes("cancel") ||
-    raw.includes("cancellation") ||
-    raw.includes("cancelamento")
-  ) {
-    return "cancelamentos";
-  }
-
+function claimTypeOf(claim: { type?: string }): ImpactType {
+  if (claim.type === "cancel_purchase" || claim.type === "cancel_sale") return "cancelamentos";
   return "reclamacoes";
 }
 
@@ -350,40 +329,8 @@ function inferRemovalEligibility(
 }
 
 function normalizeLogistic(order: any, shipment: any): { key: LogisticKey; label: string } {
-  const raw = valuesText([
-    shipment?.logistic_type,
-    shipment?.shipping_mode,
-    shipment?.tracking_method,
-    shipment?.tracking?.method,
-    shipment?.tracking?.carrier,
-    shipment?.carrier_info,
-    order?.shipping?.logistic_type,
-    order?.shipping?.mode,
-    order?.shipping?.tags,
-    order?.tags,
-  ]).toLowerCase();
-
-  if (hasAny(raw, ["self_service", "self service", "flex"])) {
-    return { key: "flex", label: "Flex" };
-  }
-
-  if (hasAny(raw, ["places", "mercado envios places", "meli places"])) {
-    return { key: "places", label: "Places" };
-  }
-
-  if (hasAny(raw, ["correios", "postal", "mail", "me1"])) {
-    return { key: "correios", label: "Correios" };
-  }
-
-  if (hasAny(raw, ["xd_drop_off", "drop_off", "drop off", "agency", "agencia", "agência"])) {
-    return { key: "agencia_ml", label: "Agência Mercado Livre" };
-  }
-
-  if (hasAny(raw, ["me2", "mercado envios", "fulfillment", "cross_docking", "cross docking"])) {
-    return { key: "mercado_envios", label: "Mercado Envios" };
-  }
-
-  return { key: "outro", label: raw ? "Outro" : "Não identificado" };
+  const key = shippingCategory(shipment, order?.shipping);
+  return { key, label: shippingLabels[key] };
 }
 
 function findFirstValueByKey(value: any, keys: string[], depth = 0): any {
@@ -613,6 +560,9 @@ function countFilterOptions(items: any[]) {
     },
     logistics: {
       all: items.length,
+      full: items.filter((x) => x.logisticKey === "full").length,
+      coleta: items.filter((x) => x.logisticKey === "coleta").length,
+      transportadora: items.filter((x) => x.logisticKey === "transportadora").length,
       flex: items.filter((x) => x.logisticKey === "flex").length,
       agencia_ml: items.filter((x) => x.logisticKey === "agencia_ml").length,
       correios: items.filter((x) => x.logisticKey === "correios").length,
@@ -627,6 +577,7 @@ async function fetchJson(url: string, accessToken: string, extraHeaders?: Header
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}`, ...(extraHeaders ?? {}) },
     cache: "no-store",
+    signal: AbortSignal.timeout(8000),
   });
 
   const json = await res.json().catch(() => null);
@@ -634,12 +585,15 @@ async function fetchJson(url: string, accessToken: string, extraHeaders?: Header
 }
 
 function normalizeBuyer(order: any) {
+  const buyerName = [order?.buyer?.first_name, order?.buyer?.last_name]
+    .filter((name) => typeof name === "string" && name.trim()).join(" ");
   return {
+    buyerName: buyerName || safeStr(order?.buyer?.nickname, "Não informado"),
     buyerNickname: safeStr(order?.buyer?.nickname, "Comprador"),
     buyerFirstName: safeStr(order?.buyer?.first_name, "—"),
     buyerLastName: safeStr(order?.buyer?.last_name, "—"),
     buyerPhone: safeStr(
-      order?.buyer?.phone?.number ?? order?.buyer?.billing_info?.doc_number,
+      order?.buyer?.phone?.number,
       "—"
     ),
     buyerEmail: safeStr(order?.buyer?.email, "—"),
@@ -696,7 +650,7 @@ export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
-    const limit = Math.max(1, Number(url.searchParams.get("limit") ?? 10));
+    const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 10));
     const requestedType = url.searchParams.get("type") as ImpactType | null;
     const statusFilter = url.searchParams.get("statusFilter") ?? "all";
     const impactFilter = url.searchParams.get("impactFilter") ?? "all";
@@ -776,8 +730,9 @@ export async function GET(req: NextRequest) {
       limit: "50",
       offset: "0",
       site_id: "MLB",
-      player_role: "respondent",
-      player_user_id: mlUserId,
+      "players.role": "respondent",
+      "players.user_id": mlUserId,
+      sort: "date_created:desc",
     });
 
     const claimsUrl1 = `https://api.mercadolibre.com/post-purchase/v1/claims/search?${claimsParams.toString()}`;
@@ -788,6 +743,21 @@ export async function GET(req: NextRequest) {
     );
 
     const claims1 = asArray(claimsJson1);
+    let claimsTruncated = false;
+    if (requestedType === "reclamacoes" || !requestedType) {
+      if (!claimsRes1.ok) return NextResponse.json(
+        { ok: false, error: "O Mercado Livre não disponibilizou a lista de reclamações." }, { status: 502 }
+      );
+      const totalClaims = Number(claimsJson1?.paging?.total ?? claimsJson1?.total ?? claims1.length);
+      for (let offset = 50; offset < Math.min(totalClaims, 150); offset += 50) {
+        const params = new URLSearchParams(claimsParams);
+        params.set("offset", String(offset));
+        const result = await fetchJson("https://api.mercadolibre.com/post-purchase/v1/claims/search?" + params, accessToken);
+        if (!result.res.ok) { claimsTruncated = true; break; }
+        claims1.push(...asArray(result.json));
+      }
+      claimsTruncated ||= totalClaims > claims1.length;
+    }
 
     const mediationParams = new URLSearchParams(claimsParams);
     mediationParams.set("stage", "dispute");
@@ -801,11 +771,23 @@ export async function GET(req: NextRequest) {
 
     const claims2 = asArray(claimsJson2);
 
-    const claims = dedupeById([...claims1, ...claims2]);
+    const claims = dedupeById([...claims1, ...claims2])
+      .sort((a, b) => String(b.date_created ?? "").localeCompare(String(a.date_created ?? "")));
+    const claimImpacts = new Map<string, ReputationImpact>();
+    if (!requestedType || requestedType === "reclamacoes" || requestedType === "mediacoes") {
+      for (let offset = 0; offset < claims.length; offset += 10) {
+        await Promise.all(claims.slice(offset, offset + 10).map(async (claim) => {
+          const id = String(claim.id ?? "");
+          if (!/^\d+$/.test(id)) return;
+          claimImpacts.set(id, await readClaimImpact(mlUserId, id, accessToken));
+        }));
+      }
+    }
 
+    const operationalOrders = requestedType === "reclamacoes" || requestedType === "mediacoes" ? [] : orders;
     const shipmentIds = Array.from(
       new Set(
-        orders
+        operationalOrders
           .map((o: any) => o?.shipping?.id)
           .filter((v: any) => v !== null && v !== undefined && v !== "")
       )
@@ -814,7 +796,7 @@ export async function GET(req: NextRequest) {
     const shipmentEntries = await Promise.all(
       shipmentIds.slice(0, 50).map(async (shipmentId: any) => {
         const shipmentUrl = `https://api.mercadolibre.com/shipments/${shipmentId}`;
-        const { res, json } = await fetchJson(shipmentUrl, accessToken);
+        const { res, json } = await fetchJson(shipmentUrl, accessToken, { "x-format-new": "true" });
         return [String(shipmentId), res.ok ? json : null] as const;
       })
     );
@@ -823,7 +805,7 @@ export async function GET(req: NextRequest) {
 
     const delayedShipmentIds = Array.from(
       new Set(
-        orders
+        operationalOrders
           .map((order: any) => {
             const shipmentId = order?.shipping?.id ? String(order.shipping.id) : "";
             const shipment = shipmentId ? shipmentMap.get(shipmentId) : null;
@@ -880,7 +862,7 @@ export async function GET(req: NextRequest) {
     );
 
     const invoiceEntries = await Promise.all(
-      orders.slice(0, 50).map(async (order: any) => {
+      operationalOrders.slice(0, 50).map(async (order: any) => {
         const orderId = String(order?.id ?? "");
         if (!orderId) return [orderId, null] as const;
         const packId = String(order?.pack_id ?? orderId);
@@ -914,10 +896,8 @@ export async function GET(req: NextRequest) {
     );
 
     const normalizedClaims = claims.map((c: any) => {
-      const detectedType = claimTypeOf(c);
-      const type = detectedType === "mediacoes" ? "reclamacoes" : detectedType;
-      const orderId =
-        c?.resource_id ?? c?.order_id ?? c?.resource?.id ?? null;
+      const type = claimTypeOf(c);
+      const orderId = claimOrderId(c);
 
       const order = orderId ? orderMap.get(String(orderId)) : null;
       const shipmentId = order?.shipping?.id ? String(order.shipping.id) : null;
@@ -932,20 +912,20 @@ export async function GET(req: NextRequest) {
       const item = normalizeItem(order ?? {});
       const shipping = normalizeShipment(shipment ?? {}, leadTime, sla, history, delays);
       const logistics = normalizeLogistic(order ?? {}, shipment ?? {});
-      const statusGroup = inferCaseStatus(c?.status, c?.stage, c?.resolution, order?.status);
-      const reputationImpact = inferReputationImpact({ claim: c, order }, "unknown");
-      const removalEligible = inferRemovalEligibility({ claim: c, order }, reputationImpact);
+      const statusGroup = claimStatus(c?.status);
+      const reputationImpact = claimImpacts.get(String(c.id)) ?? "unknown";
+      const removalEligible = "unknown" as RemovalEligibility;
 
       return {
         id: `claim-${c.id ?? c.resource_id ?? Math.random().toString(36).slice(2)}`,
         type,
-        title: safeStr(c?.reason ?? c?.type ?? "Reclamação"),
-        reason: safeStr(c?.description ?? c?.status),
+        title: type === "cancelamentos" ? "Cancelamento" : "Reclamação",
+        reason: "—",
         createdAt: toIsoOrDash(c?.date_created),
         updatedAt: toIsoOrDash(c?.last_updated),
         ageLabel: timeAgo(c?.last_updated ?? c?.date_created),
-        buyerName: buyer.buyerNickname,
-        statusPill: safeStr(c?.status),
+        buyerName: buyer.buyerName,
+        statusPill: claimSituation(c?.status, c?.resolution, type === "cancelamentos" ? "Solicitação" : "Reclamação"),
         statusGroup,
         reputationImpact,
         removalEligible,
@@ -1002,9 +982,7 @@ export async function GET(req: NextRequest) {
         id: `mediation-${item.claimId ?? item.orderId ?? item.id}`,
         type: "mediacoes" as ImpactType,
         title: item.title !== "â€”" ? item.title : "Mediação impactando reputação",
-        reason: "Intervenção do Mercado Livre sem benefício ao seller.",
-        reputationImpact: "impacting" as ReputationImpact,
-        removalEligible: "eligible" as RemovalEligibility,
+        reason: "Intervenção do Mercado Livre no caso.",
         source: "claim",
         raw: {
           ...item.raw,
@@ -1013,71 +991,9 @@ export async function GET(req: NextRequest) {
         },
       }));
 
-    const missingMediationCount = Math.max(
-      0,
-      officialMediationCount - normalizedMediationItems.length
-    );
-    const fallbackMediationItems =
-      missingMediationCount > 0
-        ? Array.from({ length: missingMediationCount }).map((_, i) => ({
-            id: `mediation-metric-${i + 1}`,
-            type: "mediacoes" as ImpactType,
-            title: "Mediação impactando reputação",
-            reason: "Item vindo da métrica inferida de mediações do Mercado Livre.",
-            createdAt: "â€”",
-            updatedAt: "â€”",
-            ageLabel: "métrica ML",
-            buyerName: "Comprador",
-            statusPill: "impactando",
-            statusGroup: "unknown" as CaseStatus,
-            reputationImpact: "impacting" as ReputationImpact,
-            removalEligible: "eligible" as RemovalEligibility,
-            logisticKey: "outro" as LogisticKey,
-            logisticType: "Não identificado",
-            chip: `ML-M${i + 1}`,
-            source: "metric",
-            claimId: null,
-            orderId: null,
-            shipmentId: null,
-            itemTitle: "â€”",
-            itemId: null,
-            variationId: null,
-            quantity: 0,
-            unitPrice: 0,
-            currencyId: "â€”",
-            thumbnail: "â€”",
-            buyerNickname: "Comprador",
-            buyerFirstName: "â€”",
-            buyerLastName: "â€”",
-            buyerPhone: "â€”",
-            buyerEmail: "â€”",
-            orderStatus: "â€”",
-            packId: null,
-            shippingMode: "â€”",
-            shippingLogisticType: "â€”",
-            trackingNumber: "â€”",
-            shippingStatus: "impactando",
-            shippingSubstatus: "â€”",
-            dateDelivered: "â€”",
-            dateEstimatedDelivery: "â€”",
-            dateShipped: "â€”",
-            expectedDispatchDate: "â€”",
-            shippedAt: "â€”",
-            invoiceIssued: false,
-            invoiceStatus: "â€”",
-            invoiceIssuedAt: "â€”",
-            invoiceNumber: "â€”",
-            raw: {
-              metric: "mediations",
-              officialMediationCount,
-              source: officialMediationMetric.source,
-            },
-          }))
-        : [];
-
     const normalizedCancelledOrders = orders
       .filter((o: any) => orderIsCancelled(o))
-      .map((o: any, index: number) => {
+      .map((o: any) => {
         const shipmentId = o?.shipping?.id ? String(o.shipping.id) : null;
         const shipment = shipmentId ? shipmentMap.get(shipmentId) : null;
         const leadTime = shipmentId ? leadTimeMap.get(shipmentId) : null;
@@ -1092,7 +1008,7 @@ export async function GET(req: NextRequest) {
         const logistics = normalizeLogistic(o, shipment ?? {});
         const reputationImpact = inferReputationImpact(
           { order: o, shipment },
-          index < officialCancelCount ? "impacting" : "unknown"
+          "unknown"
         );
         const removalEligible = inferRemovalEligibility(
           { order: o, shipment },
@@ -1107,7 +1023,7 @@ export async function GET(req: NextRequest) {
           createdAt: toIsoOrDash(o?.date_created),
           updatedAt: toIsoOrDash(o?.last_updated),
           ageLabel: timeAgo(o?.last_updated ?? o?.date_created),
-          buyerName: buyer.buyerNickname,
+          buyerName: buyer.buyerName,
           statusPill: safeStr(o?.status),
           statusGroup: "closed" as CaseStatus,
           reputationImpact,
@@ -1152,7 +1068,7 @@ export async function GET(req: NextRequest) {
       });
 
     const normalizedDelayedOrders = orders
-      .map((o: any, index: number) => {
+      .map((o: any) => {
         const shipmentId = o?.shipping?.id ? String(o.shipping.id) : null;
         const shipment = shipmentId ? shipmentMap.get(shipmentId) : null;
         const leadTime = shipmentId ? leadTimeMap.get(shipmentId) : null;
@@ -1169,7 +1085,7 @@ export async function GET(req: NextRequest) {
         const logistics = normalizeLogistic(o, shipment);
         const reputationImpact = inferReputationImpact(
           { order: o, shipment },
-          index < officialDelayCount ? "impacting" : "unknown"
+          "unknown"
         );
         const removalEligible = inferRemovalEligibility(
           { order: o, shipment },
@@ -1188,7 +1104,7 @@ export async function GET(req: NextRequest) {
           ageLabel: timeAgo(
             shipment?.last_updated ?? o?.last_updated ?? o?.date_created
           ),
-          buyerName: buyer.buyerNickname,
+          buyerName: buyer.buyerName,
           statusPill: safeStr(shipment?.status ?? o?.status),
           statusGroup: inferShipmentStatus(shipment, o),
           reputationImpact,
@@ -1240,200 +1156,11 @@ export async function GET(req: NextRequest) {
       })
       .filter(Boolean);
 
-    const missingDelayCount = Math.max(
-      0,
-      officialDelayCount - normalizedDelayedOrders.length
-    );
-
-    const fallbackDelayedItems =
-      missingDelayCount > 0
-        ? Array.from({ length: missingDelayCount }).map((_, i) => ({
-            id: `delay-metric-${i + 1}`,
-            type: "atrasos" as ImpactType,
-            title: "Atraso impactando reputação",
-            reason:
-              "Item vindo da métrica oficial do Mercado Livre (delayed_handling_time).",
-            createdAt: "—",
-            updatedAt: "—",
-            ageLabel: "métrica ML",
-            buyerName: "Comprador",
-            statusPill: "impactando",
-            statusGroup: "unknown" as CaseStatus,
-            reputationImpact: "impacting" as ReputationImpact,
-            removalEligible: "eligible" as RemovalEligibility,
-            logisticKey: "outro" as LogisticKey,
-            logisticType: "Não identificado",
-            chip: `ML-${i + 1}`,
-            source: "metric",
-            claimId: null,
-            orderId: null,
-            shipmentId: null,
-            itemTitle: "—",
-            itemId: null,
-            variationId: null,
-            quantity: 0,
-            unitPrice: 0,
-            currencyId: "—",
-            thumbnail: "—",
-            buyerNickname: "Comprador",
-            buyerFirstName: "—",
-            buyerLastName: "—",
-            buyerPhone: "—",
-            buyerEmail: "—",
-            orderStatus: "—",
-            packId: null,
-            shippingMode: "—",
-            shippingLogisticType: "—",
-            trackingNumber: "—",
-            shippingStatus: "impactando",
-            shippingSubstatus: "—",
-            dateDelivered: "—",
-            dateEstimatedDelivery: "—",
-            dateShipped: "—",
-            expectedDispatchDate: "—",
-            shippedAt: "—",
-            invoiceIssued: false,
-            invoiceStatus: "—",
-            invoiceIssuedAt: "—",
-            invoiceNumber: "—",
-            raw: {
-              metric: "delayed_handling_time",
-              officialDelayCount,
-            },
-          }))
-        : [];
-
-    const detectedClaimCount = normalizedClaims.filter(
-      (item: any) => item.type === "reclamacoes"
-    ).length;
-    const missingClaimCount = Math.max(0, officialClaimsCount - detectedClaimCount);
-    const fallbackClaimItems =
-      missingClaimCount > 0
-        ? Array.from({ length: missingClaimCount }).map((_, i) => ({
-            id: `claim-metric-${i + 1}`,
-            type: "reclamacoes" as ImpactType,
-            title: "Reclamação impactando reputação",
-            reason: "Item vindo da métrica oficial do Mercado Livre (claims).",
-            createdAt: "—",
-            updatedAt: "—",
-            ageLabel: "métrica ML",
-            buyerName: "Comprador",
-            statusPill: "impactando",
-            statusGroup: "unknown" as CaseStatus,
-            reputationImpact: "impacting" as ReputationImpact,
-            removalEligible: "eligible" as RemovalEligibility,
-            logisticKey: "outro" as LogisticKey,
-            logisticType: "Não identificado",
-            chip: `ML-C${i + 1}`,
-            source: "metric",
-            claimId: null,
-            orderId: null,
-            shipmentId: null,
-            itemTitle: "—",
-            itemId: null,
-            variationId: null,
-            quantity: 0,
-            unitPrice: 0,
-            currencyId: "—",
-            thumbnail: "—",
-            buyerNickname: "Comprador",
-            buyerFirstName: "—",
-            buyerLastName: "—",
-            buyerPhone: "—",
-            buyerEmail: "—",
-            orderStatus: "—",
-            packId: null,
-            shippingMode: "—",
-            shippingLogisticType: "—",
-            trackingNumber: "—",
-            shippingStatus: "impactando",
-            shippingSubstatus: "—",
-            dateDelivered: "—",
-            dateEstimatedDelivery: "—",
-            dateShipped: "—",
-            expectedDispatchDate: "—",
-            shippedAt: "—",
-            invoiceIssued: false,
-            invoiceStatus: "—",
-            invoiceIssuedAt: "—",
-            invoiceNumber: "—",
-            raw: {
-              metric: "claims",
-              officialClaimsCount,
-            },
-          }))
-        : [];
-
-    const missingCancelCount = Math.max(
-      0,
-      officialCancelCount - normalizedCancelledOrders.length
-    );
-    const fallbackCancelItems =
-      missingCancelCount > 0
-        ? Array.from({ length: missingCancelCount }).map((_, i) => ({
-            id: `cancel-metric-${i + 1}`,
-            type: "cancelamentos" as ImpactType,
-            title: "Cancelamento impactando reputação",
-            reason: "Item vindo da métrica oficial do Mercado Livre (cancellations).",
-            createdAt: "—",
-            updatedAt: "—",
-            ageLabel: "métrica ML",
-            buyerName: "Comprador",
-            statusPill: "impactando",
-            statusGroup: "unknown" as CaseStatus,
-            reputationImpact: "impacting" as ReputationImpact,
-            removalEligible: "eligible" as RemovalEligibility,
-            logisticKey: "outro" as LogisticKey,
-            logisticType: "Não identificado",
-            chip: `ML-X${i + 1}`,
-            source: "metric",
-            claimId: null,
-            orderId: null,
-            shipmentId: null,
-            itemTitle: "—",
-            itemId: null,
-            variationId: null,
-            quantity: 0,
-            unitPrice: 0,
-            currencyId: "—",
-            thumbnail: "—",
-            buyerNickname: "Comprador",
-            buyerFirstName: "—",
-            buyerLastName: "—",
-            buyerPhone: "—",
-            buyerEmail: "—",
-            orderStatus: "—",
-            packId: null,
-            shippingMode: "—",
-            shippingLogisticType: "—",
-            trackingNumber: "—",
-            shippingStatus: "impactando",
-            shippingSubstatus: "—",
-            dateDelivered: "—",
-            dateEstimatedDelivery: "—",
-            dateShipped: "—",
-            expectedDispatchDate: "—",
-            shippedAt: "—",
-            invoiceIssued: false,
-            invoiceStatus: "—",
-            invoiceIssuedAt: "—",
-            invoiceNumber: "—",
-            raw: {
-              metric: "cancellations",
-              officialCancelCount,
-            },
-          }))
-        : [];
-
     const items = [
       ...normalizedClaims,
       ...normalizedMediationItems,
-      ...fallbackMediationItems,
-      ...fallbackClaimItems,
       ...normalizedCancelledOrders,
-      ...fallbackCancelItems,
       ...normalizedDelayedOrders,
-      ...fallbackDelayedItems,
     ].filter(Boolean);
 
     const typeItems = requestedType
@@ -1461,7 +1188,31 @@ export async function GET(req: NextRequest) {
     const start = (page - 1) * limit;
     const end = start + limit;
 
-    const pagedItems = filteredItems.slice(start, end);
+    const ordersForPage = new Map<string, Promise<any>>();
+    const shipmentsForPage = new Map<string, Promise<any>>();
+    const lookup = (cache: Map<string, Promise<any>>, path: string, id: string) => {
+      if (!cache.has(id)) {
+        cache.set(id, fetchJson("https://api.mercadolibre.com/" + path + "/" + encodeURIComponent(id), accessToken,
+          path === "shipments" ? { "x-format-new": "true" } : undefined)
+          .then(({ res, json }) => res.ok ? json : null).catch(() => null));
+      }
+      return cache.get(id);
+    };
+    const pagedItems = await Promise.all(filteredItems.slice(start, end).map(async (item) => {
+      if (item.source !== "claim" || !item.orderId) return item;
+      const order = await lookup(ordersForPage, "orders", item.orderId) ?? orderMap.get(item.orderId);
+      if (!order || (order.seller?.id && String(order.seller.id) !== mlUserId)) return item;
+      const shipmentId = order.shipping?.id ? String(order.shipping.id) : null;
+      const shipment = shipmentId ? shipmentMap.get(shipmentId) ?? await lookup(shipmentsForPage, "shipments", shipmentId) : null;
+      const logistics = normalizeLogistic(order, shipment);
+      return {
+        ...item, ...normalizeBuyer(order), ...normalizeItem(order),
+        ...normalizeShipment(shipment ?? {}),
+        orderStatus: safeStr(order.status),
+        packId: order.pack_id ? String(order.pack_id) : null,
+        shipmentId, logisticKey: logistics.key, logisticType: logistics.label,
+      };
+    }));
     const detectedReclamacoes = items.filter((x: any) => x.type === "reclamacoes").length;
     const detectedMediacoes = items.filter((x: any) => x.type === "mediacoes").length;
     const detectedCancelamentos = items.filter((x: any) => x.type === "cancelamentos").length;
@@ -1477,8 +1228,8 @@ export async function GET(req: NextRequest) {
           orders: orders.length,
           claimsAttempt1: claims1.length,
           claimsAttempt2: claims2.length,
-          reclamacoes: Math.max(officialClaimsCount, detectedReclamacoes),
-          atrasos: Math.max(officialDelayCount, detectedAtrasos),
+          reclamacoes: officialClaimsCount,
+          atrasos: officialDelayCount,
           cancelamentos: officialCancelCount,
           mediacoes: officialMediationCount,
           detectedReclamacoes,
@@ -1489,6 +1240,7 @@ export async function GET(req: NextRequest) {
           items: items.length,
         },
         filterCounts,
+        claimsTruncated,
         page,
         limit,
         total,

@@ -1,3 +1,4 @@
+import { claimOrderId, claimResolution, claimSituation, shippingCategory, shippingLabels } from "@/lib/mlCasePresentation";
 import { NextRequest, NextResponse } from "next/server";
 import { getValidMlAccessToken } from "@/lib/mlToken";
 import { authErrorResponse, requireSellerAccess } from "@/lib/apiAuth";
@@ -330,11 +331,7 @@ export async function GET(req: NextRequest) {
     let resolvedOrderId = orderId;
 
     if (!resolvedOrderId && claim) {
-      resolvedOrderId =
-        claim?.resource_id ||
-        claim?.order_id ||
-        claim?.resource?.id ||
-        "";
+      resolvedOrderId = claimOrderId(claim) ?? "";
     }
 
     // 3) Tenta /orders/{id}
@@ -362,9 +359,7 @@ export async function GET(req: NextRequest) {
         orderSearchBody = jsonSearch;
 
         if (resSearch.ok && Array.isArray(jsonSearch?.results) && jsonSearch.results.length > 0) {
-          const exact =
-            jsonSearch.results.find((x: any) => String(x?.id) === String(resolvedOrderId)) ??
-            jsonSearch.results[0];
+          const exact = jsonSearch.results.find((x: any) => String(x?.id) === String(resolvedOrderId));
 
           order = exact;
         }
@@ -481,7 +476,8 @@ export async function GET(req: NextRequest) {
         stage: safeStr(claim?.stage),
         reason: safeStr(claim?.reason),
         status: safeStr(claim?.status),
-        resolution: safeStr(claim?.resolution),
+        resolution: claimResolution(claim?.resolution),
+        situation: claim?.id ? claimSituation(claim.status, claim.resolution) : undefined,
         description: safeStr(claim?.description),
         players: claim?.players ?? null,
         dateCreated: toIsoOrDash(claim?.date_created),
@@ -528,7 +524,7 @@ export async function GET(req: NextRequest) {
         status: safeStr(shipment?.status),
         substatus: safeStr(shipment?.substatus),
         shippingMode: safeStr(shipment?.shipping_mode),
-        logisticType: safeStr(shipment?.logistic_type),
+        logisticType: shippingLabels[shippingCategory(shipment, order?.shipping)],
         trackingNumber: safeStr(
           shipment?.tracking_number ?? shipment?.tracking?.id
         ),

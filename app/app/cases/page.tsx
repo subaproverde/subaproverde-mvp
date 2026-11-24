@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ChevronRight,
-  Clock3,
   Eye,
   Hash,
   MessageSquareText,
@@ -17,6 +15,7 @@ import {
 import { supabaseBrowser } from "@/lib/supabaseClient";
 import { isAdminEmail } from "@/lib/adminEmails";
 import { authFetch } from "@/lib/authFetch";
+import { mlLabel, shippingLabels, type LogisticKey } from "@/lib/mlCasePresentation";
 
 const ML_DEFENSE_HELP_URL = "https://www.mercadolivre.com.br/ajuda/hub/25040";
 
@@ -24,13 +23,6 @@ type ImpactType = "reclamacoes" | "atrasos" | "cancelamentos" | "mediacoes";
 type CaseStatus = "open" | "closed" | "unknown";
 type ReputationImpact = "impacting" | "not_impacting" | "unknown";
 type RemovalEligibility = "eligible" | "not_eligible" | "unknown";
-type LogisticKey =
-  | "flex"
-  | "agencia_ml"
-  | "correios"
-  | "places"
-  | "mercado_envios"
-  | "outro";
 
 type ImpactItem = {
   id: string;
@@ -108,6 +100,7 @@ type CaseDetails = {
     reason?: string;
     status?: string;
     resolution?: string;
+    situation?: string;
     description?: string;
     players?: any;
     dateCreated?: string;
@@ -287,21 +280,11 @@ function statusGroupLabel(value?: CaseStatus) {
   return labels[value ?? "unknown"];
 }
 
-function statusGroupTone(value?: CaseStatus) {
-  const tones: Record<CaseStatus, string> = {
-    open: "border-emerald-300/30 bg-emerald-400/10 text-spv-accent-text",
-    closed: "border-spv-line bg-spv-surface text-spv-muted",
-    unknown: "border-amber-300/25 bg-amber-400/10 text-amber-100",
-  };
-
-  return tones[value ?? "unknown"];
-}
-
 function reputationImpactLabel(value?: ReputationImpact) {
   const labels: Record<ReputationImpact, string> = {
     impacting: "Impactando reputação",
     not_impacting: "Não impacta reputação",
-    unknown: "Impacto indefinido",
+    unknown: "Impacto não informado pelo Mercado Livre",
   };
 
   return labels[value ?? "unknown"];
@@ -317,83 +300,13 @@ function reputationImpactTone(value?: ReputationImpact) {
   return tones[value ?? "unknown"];
 }
 
-function removalEligibilityLabel(value?: RemovalEligibility) {
-  const labels: Record<RemovalEligibility, string> = {
-    eligible: "Solicitar remoção",
-    not_eligible: "Sem remoção provável",
-    unknown: "Verificar remoção",
-  };
-
-  return labels[value ?? "unknown"];
+function logisticLabel(value?: LogisticKey | string) {
+  return shippingLabels[value as LogisticKey] ?? shippingLabels.outro;
 }
 
-function removalEligibilityTone(value?: RemovalEligibility) {
-  const tones: Record<RemovalEligibility, string> = {
-    eligible: "border-emerald-300/30 bg-emerald-400/10 text-spv-accent-text",
-    not_eligible: "border-spv-line bg-spv-surface text-spv-muted",
-    unknown: "border-amber-300/25 bg-amber-400/10 text-amber-100",
-  };
-
-  return tones[value ?? "unknown"];
-}
-
-function logisticLabel(value?: LogisticKey | string, fallback?: string) {
-  const labels: Record<LogisticKey, string> = {
-    flex: "Flex",
-    agencia_ml: "Agência Mercado Livre",
-    correios: "Correios",
-    places: "Places",
-    mercado_envios: "Mercado Envios",
-    outro: fallback || "Não identificado",
-  };
-
-  return labels[String(value ?? "outro") as LogisticKey] ?? fallback ?? "Não identificado";
-}
-
-function logisticTone(value?: LogisticKey | string) {
-  const tones: Record<LogisticKey, string> = {
-    flex: "border-emerald-300/30 bg-emerald-400/10 text-spv-accent-text",
-    agencia_ml: "border-lime-300/30 bg-lime-400/10 text-lime-100",
-    correios: "border-sky-300/30 bg-sky-400/10 text-sky-100",
-    places: "border-violet-300/30 bg-violet-400/10 text-violet-100",
-    mercado_envios: "border-amber-300/30 bg-amber-400/10 text-amber-100",
-    outro: "border-spv-line bg-spv-surface text-spv-muted",
-  };
-
-  return tones[String(value ?? "outro") as LogisticKey] ?? tones.outro;
-}
-
-function getPriority(item?: ImpactItem | null, details?: CaseDetails | null) {
-  const raw = [
-    item?.type,
-    item?.statusPill,
-    item?.shippingStatus,
-    item?.shippingSubstatus,
-    details?.claim?.stage,
-    details?.claim?.status,
-    details?.shipment?.status,
-    details?.shipment?.substatus,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  if (
-    raw.includes("cancel") ||
-    raw.includes("dispute") ||
-    raw.includes("mediacao") ||
-    raw.includes("mediação") ||
-    raw.includes("claim") ||
-    raw.includes("impactando")
-  ) {
-    return { label: "Alta", tone: "text-rose-100 bg-rose-500/15 border-rose-400/25" };
-  }
-
-  if (raw.includes("atras") || raw.includes("delayed") || raw.includes("pending")) {
-    return { label: "Atenção", tone: "text-amber-100 bg-amber-500/15 border-amber-400/25" };
-  }
-
-  return { label: "Monitorar", tone: "text-spv-accent-text bg-emerald-500/15 border-emerald-400/25" };
+function caseSituation(item: ImpactItem) {
+  if (item.source === "claim" && item.statusPill) return item.statusPill;
+  return mlLabel(item.statusPill, statusGroupLabel(item.statusGroup));
 }
 
 function MetricCard({
@@ -430,7 +343,7 @@ function MetricCard({
 
 function SmallPill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-black/10 bg-spv-surface px-2 py-0.5 text-[11px] font-semibold text-slate-200">
+    <span className="inline-flex items-center rounded-full border border-spv-line bg-spv-surface px-2 py-0.5 text-[11px] font-semibold text-spv-ink">
       {children}
     </span>
   );
@@ -446,7 +359,7 @@ function ButtonPrimary({
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center justify-center rounded-xl bg-gradient-to-b from-emerald-600 to-emerald-700 px-4 py-2 text-sm font-semibold text-spv-ink shadow-none hover:from-emerald-700 hover:to-emerald-800"
+      className="inline-flex items-center justify-center rounded-xl bg-spv-accent px-4 py-2 text-sm font-semibold text-spv-on-accent hover:brightness-110"
     >
       {children}
     </button>
@@ -511,7 +424,7 @@ function FilterChip({
       className={cn(
         "inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-[11px] font-extrabold transition",
         active
-          ? "border-emerald-300/45 bg-emerald-400/14 text-emerald-50 shadow-none"
+          ? "border-emerald-300/45 bg-spv-accent-soft text-spv-accent-text shadow-none"
           : "border-spv-line bg-spv-page text-spv-muted hover:border-spv-line hover:text-spv-ink"
       )}
     >
@@ -536,142 +449,40 @@ function ImpactRow({
   onSelect: () => void;
   onOpenDetails: () => void;
 }) {
-  const priority = getPriority(item);
+  const buyer = firstUseful(joinName(item.buyerFirstName, item.buyerLastName), item.buyerName, item.buyerNickname);
+  const product = firstUseful(item.itemTitle, impactLabel(item.type));
+  const order = item.orderId ? "Pedido " + item.orderId : item.claimId ? "Reclamação " + item.claimId : "";
+  const shipping = [logisticLabel(item.logisticKey), mlLabel(item.shippingStatus, "")]
+    .filter(Boolean).join(" · ");
+  const impact = item.reputationImpact;
 
   return (
-    <div
-      onClick={onSelect}
-      className={cn(
-        "cursor-pointer rounded-xl border bg-spv-surface px-4 py-4 transition",
-        "hover:border-emerald-300/30 hover:bg-spv-raised",
-        selected
-          ? "border-emerald-300/60 bg-emerald-400/[0.08] shadow-none"
-          : "border-spv-line shadow-none"
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", impactTone(item.type))}>
-              {impactLabel(item.type)}
+    <article className={cn(
+      "flex items-start gap-2 rounded-xl border transition-colors",
+      selected ? "border-spv-accent bg-spv-accent-soft" : "border-spv-line bg-spv-surface hover:bg-spv-raised"
+    )}>
+      <button type="button" onClick={onSelect} aria-pressed={selected}
+        className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-spv-accent sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-semibold text-spv-accent-text">{caseSituation(item)}</span>
+          {impact && impact !== "unknown" && (
+            <span className={cn("rounded-full border px-2 py-0.5", reputationImpactTone(impact))}>
+              {reputationImpactLabel(impact)}
             </span>
-            <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", priority.tone)}>
-              {priority.label}
-            </span>
-            {item.chip && (
-              <span className="inline-flex items-center rounded-full border border-spv-line bg-spv-surface px-2 py-0.5 text-[10px] font-semibold text-spv-ink">
-                {item.chip}
-              </span>
-            )}
-            <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", statusGroupTone(item.statusGroup))}>
-              {statusGroupLabel(item.statusGroup)}
-            </span>
-            <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", reputationImpactTone(item.reputationImpact))}>
-              {reputationImpactLabel(item.reputationImpact)}
-            </span>
-            {(item.type === "reclamacoes" || item.type === "mediacoes") && (
-              <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", removalEligibilityTone(item.removalEligible))}>
-                {removalEligibilityLabel(item.removalEligible)}
-              </span>
-            )}
-            {item.type === "atrasos" && (
-              <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", logisticTone(item.logisticKey))}>
-                {logisticLabel(item.logisticKey, item.logisticType)}
-              </span>
-            )}
-            {item.type === "atrasos" && (
-              <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold", invoiceTone(item.invoiceIssued, item.invoiceStatus))}>
-                {invoiceStatusLabel(item.invoiceIssued, item.invoiceStatus)}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 text-[11px] text-spv-muted">
-              <Clock3 className="h-3 w-3" />
-              {item.ageLabel}
-            </span>
-          </div>
-
-          <div className="mt-2 text-[15px] font-bold text-spv-ink leading-snug">
-            {displayText(item.itemTitle, item.title)}
-          </div>
-          <div className="mt-1 text-[12px] text-spv-muted leading-relaxed line-clamp-2">
-            {shortText(item.reason, 150)}
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-spv-muted md:grid-cols-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 opacity-70">
-                <UserRound className="h-3 w-3" />
-                Comprador
-              </div>
-              <div className="mt-0.5 truncate font-semibold text-spv-ink">
-                {displayText(item.buyerNickname, item.buyerName)}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 opacity-70">
-                <Hash className="h-3 w-3" />
-                Pedido
-              </div>
-              <div className="mt-0.5 truncate font-semibold text-spv-ink">{displayText(item.orderId)}</div>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 opacity-70">
-                <Truck className="h-3 w-3" />
-                Envio
-              </div>
-              <div className="mt-0.5 truncate font-semibold text-spv-ink">
-                {displayText(item.shippingStatus, item.orderStatus)}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 opacity-70">
-                <AlertTriangle className="h-3 w-3" />
-                Status
-              </div>
-              <div className="mt-0.5 truncate font-semibold text-spv-ink">{displayText(item.statusPill)}</div>
-            </div>
-          </div>
-
-          {item.type === "atrasos" && (
-            <div className="mt-3 grid grid-cols-1 gap-2 text-[11px] text-spv-muted md:grid-cols-3">
-              <div className="rounded-xl border border-spv-line bg-spv-page px-3 py-2">
-                <div className="font-bold text-spv-muted">Prazo despacho ML</div>
-                <div className="mt-0.5 truncate font-semibold text-spv-ink">
-                  {displayDateTime(item.expectedDispatchDate)}
-                </div>
-              </div>
-              <div className="rounded-xl border border-spv-line bg-spv-page px-3 py-2">
-                <div className="font-bold text-spv-muted">Despacho realizado</div>
-                <div className="mt-0.5 truncate font-semibold text-spv-ink">
-                  {displayDateTime(item.shippedAt || item.dateShipped)}
-                </div>
-              </div>
-              <div className="rounded-xl border border-spv-line bg-spv-page px-3 py-2">
-                <div className="font-bold text-spv-muted">Nota fiscal</div>
-                <div className="mt-0.5 truncate font-semibold text-spv-ink">
-                  {invoiceStatusLabel(item.invoiceIssued, item.invoiceStatus)}
-                  {hasUsefulValue(item.invoiceIssuedAt) ? ` • ${displayDateTime(item.invoiceIssuedAt)}` : ""}
-                </div>
-              </div>
-            </div>
           )}
         </div>
-
-        <div className="shrink-0 flex flex-col items-end gap-2">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetails();
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-emerald-600 to-emerald-700 px-3 py-2 text-[12px] font-semibold text-spv-ink shadow-none hover:from-emerald-700 hover:to-emerald-800"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Abrir
-          </button>
-          <ChevronRight className={cn("h-4 w-4 transition", selected ? "text-spv-accent-text" : "text-spv-muted")} />
+        <p className="mt-1 break-words text-sm font-semibold leading-snug text-spv-ink">{product}</p>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-spv-muted">
+          <span>Comprador: {displayText(buyer, "Não informado")}</span>
+          {order && <span>{order}</span>}
+          <span className="inline-flex items-center gap-1"><Truck className="h-3.5 w-3.5" />{shipping}</span>
         </div>
-      </div>
-    </div>
+      </button>
+      <button type="button" onClick={onOpenDetails} aria-label="Abrir detalhes do caso"
+        className="mr-2 mt-2 inline-flex shrink-0 items-center gap-1 rounded-lg border border-spv-line bg-spv-surface px-2 py-1.5 text-xs font-semibold text-spv-ink hover:bg-spv-raised">
+        <Eye className="h-4 w-4" /><span className="hidden sm:inline">Detalhes</span>
+      </button>
+    </article>
   );
 }
 
@@ -818,22 +629,18 @@ function CaseSidePanel({
     );
   }
 
-  const priority = getPriority(selected, details);
   const itemTitle = displayText(details?.item?.title, selected.itemTitle || selected.title);
   const thumbnail = displayText(details?.item?.thumbnail, selected.thumbnail);
   const buyerName = firstUseful(
+    joinName(details?.buyer?.firstName, details?.buyer?.lastName),
+    joinName(selected.buyerFirstName, selected.buyerLastName),
+    selected.buyerName,
     details?.buyer?.nickname,
-    selected.buyerNickname,
-    joinName(details?.buyer?.firstName ?? selected.buyerFirstName, details?.buyer?.lastName ?? selected.buyerLastName),
-    selected.buyerName
+    selected.buyerNickname
   );
-  const claimStatus = firstUseful(details?.claim?.status, selected.statusPill);
-  const shipmentStatus = firstUseful(
-    details?.shipment?.substatus,
-    selected.shippingSubstatus,
-    details?.shipment?.status,
-    selected.shippingStatus
-  );
+  const claimStatus = details?.claim?.situation || caseSituation(selected);
+  const shipmentStatus = mlLabel(firstUseful(details?.shipment?.status, selected.shippingStatus));
+  const shipmentModality = firstUseful(details?.shipment?.logisticType, logisticLabel(selected.logisticKey));
 
   return (
     <aside className="sticky top-28 space-y-4">
@@ -844,9 +651,6 @@ function CaseSidePanel({
               <span className={cn("rounded-full border px-2 py-1 text-[10px] font-semibold", impactTone(selected.type))}>
                 {impactLabel(selected.type)}
               </span>
-              <span className={cn("rounded-full border px-2 py-1 text-[10px] font-semibold", priority.tone)}>
-                prioridade {priority.label}
-              </span>
             </div>
             <div className="mt-3 text-[18px] font-semibold leading-tight text-spv-ink">{itemTitle}</div>
             <div className="mt-2 text-[12px] leading-relaxed text-spv-muted">
@@ -854,7 +658,7 @@ function CaseSidePanel({
             </div>
           </div>
 
-          {thumbnail && thumbnail !== "-" ? (
+          {/^https?:\/\//i.test(thumbnail) ? (
             <img
               src={thumbnail}
               alt={itemTitle}
@@ -870,23 +674,14 @@ function CaseSidePanel({
         <div className="mt-4 grid grid-cols-2 gap-2">
           <InfoTile icon={<UserRound className="h-3.5 w-3.5" />} label="Comprador" value={displayText(buyerName)} />
           <InfoTile icon={<Hash className="h-3.5 w-3.5" />} label="Pedido" value={displayText(details?.order?.id, selected.orderId)} />
-          <InfoTile icon={<AlertTriangle className="h-3.5 w-3.5" />} label="Claim" value={displayText(details?.claim?.id, selected.claimId)} />
+          <InfoTile icon={<AlertTriangle className="h-3.5 w-3.5" />} label="Reclamação" value={displayText(details?.claim?.id, selected.claimId)} />
           <InfoTile icon={<Truck className="h-3.5 w-3.5" />} label="Envio" value={displayText(details?.shipment?.id, selected.shipmentId)} />
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className={cn("rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusGroupTone(selected.statusGroup))}>
-            {statusGroupLabel(selected.statusGroup)}
-          </span>
-          <span className={cn("rounded-full border px-2.5 py-1 text-[10px] font-semibold", reputationImpactTone(selected.reputationImpact))}>
-            {reputationImpactLabel(selected.reputationImpact)}
-          </span>
-          <span className={cn("rounded-full border px-2.5 py-1 text-[10px] font-semibold", removalEligibilityTone(selected.removalEligible))}>
-            {removalEligibilityLabel(selected.removalEligible)}
-          </span>
-          {selected.type === "atrasos" && (
-            <span className={cn("rounded-full border px-2.5 py-1 text-[10px] font-semibold", logisticTone(selected.logisticKey))}>
-              {logisticLabel(selected.logisticKey, selected.logisticType)}
+          {selected.reputationImpact && selected.reputationImpact !== "unknown" && (
+            <span className={cn("rounded-full border px-2.5 py-1 text-xs font-semibold", reputationImpactTone(selected.reputationImpact))}>
+              {reputationImpactLabel(selected.reputationImpact)}
             </span>
           )}
           {selected.type === "atrasos" && (
@@ -898,7 +693,7 @@ function CaseSidePanel({
 
         <div className="mt-4 grid grid-cols-1 gap-2 text-[12px]">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-spv-line bg-spv-page px-3 py-2">
-            <span className="text-spv-muted">Status ML</span>
+            <span className="text-spv-muted">Situação</span>
             <span className="truncate font-semibold text-spv-ink">{displayText(claimStatus)}</span>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-spv-line bg-spv-page px-3 py-2">
@@ -908,8 +703,8 @@ function CaseSidePanel({
             </span>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-spv-line bg-spv-page px-3 py-2">
-            <span className="text-spv-muted">Situação envio</span>
-            <span className="truncate font-semibold text-spv-ink">{displayText(shipmentStatus)}</span>
+            <span className="text-spv-muted">Envio</span>
+            <span className="truncate font-semibold text-spv-ink">{shipmentModality} · {shipmentStatus}</span>
           </div>
           {selected.type === "atrasos" && (
             <>
@@ -1091,6 +886,7 @@ export default function CasesPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "closed">("all");
   const [impactFilter, setImpactFilter] = useState<"all" | ReputationImpact>("all");
   const [logisticFilter, setLogisticFilter] = useState<"all" | LogisticKey>("all");
+  const [claimsTruncated, setClaimsTruncated] = useState(false);
   const [filterCounts, setFilterCounts] = useState<FilterCounts | null>(null);
 
   const [apiCounts, setApiCounts] = useState<{
@@ -1263,22 +1059,24 @@ export default function CasesPage() {
             mediacoes: Number(json.counts.mediacoes ?? 0),
           });
         }
-        setFilterCounts(json?.filterCounts ?? null);
-
         if (!res.ok || json?.ok === false) {
-          throw new Error(json?.error ?? `Falha ao buscar cases (${res.status})`);
+          throw new Error(json?.error ?? `Falha ao buscar casos (${res.status})`);
         }
 
         const norm = normalizeCasesResponse(json);
 
         if (!alive) return;
 
+        setFilterCounts(json?.filterCounts ?? null);
+        setClaimsTruncated(json?.claimsTruncated === true);
         setItems(norm);
         setSelectedId(norm[0]?.id ?? "");
       } catch (e: any) {
         if (!alive) return;
         setError(e?.message ?? "Erro desconhecido");
         setItems([]);
+        setFilterCounts(null);
+        setClaimsTruncated(false);
       } finally {
         if (!alive) return;
         setLoading(false);
@@ -1309,6 +1107,7 @@ useEffect(() => {
       }
 
       try {
+        setDetails(null);
         setLoadingDetails(true);
 
         const params = new URLSearchParams();
@@ -1510,9 +1309,9 @@ useEffect(() => {
 
           {!!sellerId && (
             <p className="mt-1 text-[12px] text-spv-muted">
-              Seller: <span className="font-semibold text-spv-ink">{sellerName || "Mercado Livre"}</span>
+              Conta: <span className="font-semibold text-spv-ink">{sellerName || "Mercado Livre"}</span>
               <span className="mx-1 text-spv-muted">•</span>
-              sellerId: <span className="font-mono">{sellerId}</span>
+              ID: <span className="font-mono">{sellerId}</span>
             </p>
           )}
 
@@ -1527,7 +1326,7 @@ useEffect(() => {
           href={ML_DEFENSE_HELP_URL}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-500/15 px-3 py-2 text-[11px] font-extrabold uppercase tracking-wide text-emerald-50 shadow-none hover:bg-emerald-500/22 sm:px-4 sm:py-3 sm:text-[12px]"
+          className="inline-flex items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-500/15 px-3 py-2 text-[11px] font-extrabold uppercase tracking-wide text-spv-accent-text shadow-none hover:bg-emerald-500/22 sm:px-4 sm:py-3 sm:text-[12px]"
         >
           Abrir defesa no ML
         </a>
@@ -1535,7 +1334,7 @@ useEffect(() => {
         <div className="hidden sm:flex items-center gap-3 rounded-xl border border-spv-line bg-spv-surface backdrop-blur-none px-4 py-3 shadow-none">
           <div className="h-10 w-10 rounded-xl bg-spv-surface border border-spv-line" />
           <div className="leading-tight">
-            <div className="text-[13px] font-extrabold text-spv-ink">{sellerName || "Seller Mercado Livre"}</div>
+            <div className="text-[13px] font-extrabold text-spv-ink">{sellerName || "Conta Mercado Livre"}</div>
             <div className="text-[11px] text-spv-accent-text font-semibold">
               Reputação • ações & sugestões
             </div>
@@ -1575,7 +1374,7 @@ useEffect(() => {
                 href={ML_DEFENSE_HELP_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-500/18 px-4 text-[12px] font-extrabold uppercase tracking-wide text-emerald-50 shadow-none hover:bg-emerald-500/26"
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-500/18 px-4 text-[12px] font-extrabold uppercase tracking-wide text-spv-accent-text shadow-none hover:bg-emerald-500/26"
               >
                 <MessageSquareText className="h-4 w-4" />
                 Abrir chamado no ML
@@ -1586,7 +1385,7 @@ useEffect(() => {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar por pedido, comprador, claim ou status"
+                  placeholder="Buscar por pedido, comprador, reclamação ou situação"
                   className="h-11 w-full rounded-xl border border-spv-line bg-spv-page pl-10 pr-4 text-[13px] font-semibold text-spv-ink outline-none placeholder:text-spv-muted focus:border-emerald-300/50"
                 />
               </label>
@@ -1645,12 +1444,6 @@ useEffect(() => {
                   count={filterCounts?.impact?.not_impacting}
                   onClick={() => setImpactFilter("not_impacting")}
                 />
-                <FilterChip
-                  active={impactFilter === "unknown"}
-                  label="Indefinido"
-                  count={filterCounts?.impact?.unknown}
-                  onClick={() => setImpactFilter("unknown")}
-                />
               </div>
             </div>
 
@@ -1660,48 +1453,12 @@ useEffect(() => {
                   Logística do atraso
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <FilterChip
-                    active={logisticFilter === "all"}
-                    label="Todas"
-                    count={filterCounts?.logistics?.all}
-                    onClick={() => setLogisticFilter("all")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "flex"}
-                    label="Flex"
-                    count={filterCounts?.logistics?.flex}
-                    onClick={() => setLogisticFilter("flex")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "agencia_ml"}
-                    label="Agência ML"
-                    count={filterCounts?.logistics?.agencia_ml}
-                    onClick={() => setLogisticFilter("agencia_ml")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "correios"}
-                    label="Correios"
-                    count={filterCounts?.logistics?.correios}
-                    onClick={() => setLogisticFilter("correios")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "places"}
-                    label="Places"
-                    count={filterCounts?.logistics?.places}
-                    onClick={() => setLogisticFilter("places")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "mercado_envios"}
-                    label="Mercado Envios"
-                    count={filterCounts?.logistics?.mercado_envios}
-                    onClick={() => setLogisticFilter("mercado_envios")}
-                  />
-                  <FilterChip
-                    active={logisticFilter === "outro"}
-                    label="Não identificado"
-                    count={filterCounts?.logistics?.outro}
-                    onClick={() => setLogisticFilter("outro")}
-                  />
+                  <FilterChip active={logisticFilter === "all"} label="Todas"
+                    count={filterCounts?.logistics?.all} onClick={() => setLogisticFilter("all")} />
+                  {(["flex", "agencia_ml", "full", "coleta", "correios", "transportadora", "mercado_envios", "outro"] as const)
+                    .map((key) => <FilterChip key={key} active={logisticFilter === key}
+                      label={shippingLabels[key]} count={filterCounts?.logistics?.[key]}
+                      onClick={() => setLogisticFilter(key)} />)}
                 </div>
               </div>
             )}
@@ -1713,7 +1470,7 @@ useEffect(() => {
         <div className="border-spv-line p-5 xl:border-r">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-[12px] font-semibold text-spv-ink">Fila de triagem</div>
+              <div className="text-sm font-semibold text-spv-ink">Casos encontrados</div>
               <div className="mt-1 text-[11px] font-semibold text-spv-muted">
                 {loading ? "Atualizando casos..." : `${visibleItems.length} de ${items.length} casos nesta visão`}
               </div>
@@ -1724,10 +1481,16 @@ useEffect(() => {
               </span>
             )}
           </div>
-          <div className="space-y-3">
+          {activeTab === "reclamacoes" && claimsTruncated && !loading && (
+            <p className="mb-3 text-xs text-spv-muted">A consulta cobre as reclamações mais recentes. Os totais de impactos abaixo do título vêm das métricas da conta.</p>
+          )}
+          {activeTab === "reclamacoes" && !loading && !!filterCounts?.impact?.unknown && (
+            <p className="mb-3 text-xs text-spv-muted">O Mercado Livre não confirmou o impacto de {filterCounts.impact.unknown} caso(s) consultado(s).</p>
+          )}
+          <div className="space-y-2">
           {!loading && items.length === 0 && (
             <div className="rounded-xl border border-spv-line bg-spv-surface p-5 text-[13px] text-spv-ink">
-              Nenhum item nessa categoria.
+              Nenhum caso nessa categoria.
             </div>
           )}
 
@@ -1831,7 +1594,7 @@ useEffect(() => {
                   href={ML_DEFENSE_HELP_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-emerald-50 hover:bg-emerald-500/22"
+                  className="inline-flex items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-spv-accent-text hover:bg-emerald-500/22"
                 >
                   Abrir defesa no ML
                 </a>
@@ -1885,7 +1648,7 @@ useEffect(() => {
                       <div>
                         <div className="opacity-75">Status</div>
                         <div className="font-semibold text-spv-ink">
-                          {displayText(details?.claim?.status, selected?.statusPill)}
+                          {details?.claim?.situation || (selected ? caseSituation(selected) : "Não informado")}
                         </div>
                       </div>
                       <div>
@@ -1893,7 +1656,7 @@ useEffect(() => {
                         <div className="font-semibold text-spv-ink">{displayText(selected?.ageLabel)}</div>
                       </div>
                       <div>
-                        <div className="opacity-75">Claim ID</div>
+                        <div className="opacity-75">ID da reclamação</div>
                         <div className="font-semibold text-spv-ink break-all">
                           {displayText(details?.claim?.id, selected?.claimId)}
                         </div>
@@ -1911,7 +1674,7 @@ useEffect(() => {
                         </div>
                       </div>
                       <div>
-                        <div className="opacity-75">Pack ID</div>
+                        <div className="opacity-75">ID do pacote</div>
                         <div className="font-semibold text-spv-ink break-all">
                           {displayText(details?.order?.packId, selected?.packId)}
                         </div>
@@ -1920,7 +1683,7 @@ useEffect(() => {
                   </div>
 
                   <div className="mt-4 rounded-xl border border-spv-line bg-spv-page p-3 text-[12px] leading-relaxed text-spv-muted">
-                    Use os blocos ao lado para conferir venda, envio, claim e histórico de mensagens antes de decidir a tratativa.
+                    Use os blocos ao lado para conferir venda, envio, reclamação e histórico de mensagens antes de decidir a tratativa.
                   </div>
 
                   {loadingDetails && (
@@ -1970,7 +1733,7 @@ useEffect(() => {
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Status do pedido</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.order?.status, selected?.orderStatus)}
+                        {mlLabel(firstUseful(details?.order?.status, selected?.orderStatus))}
                       </div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
@@ -1988,7 +1751,7 @@ useEffect(() => {
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Detalhe do status</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.order?.statusDetail)}
+                        {mlLabel(details?.order?.statusDetail)}
                       </div>
                     </div>
                   </div>
@@ -2034,7 +1797,7 @@ useEffect(() => {
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Modo de envio</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.shipment?.shippingMode, selected?.shippingMode)}
+                        {mlLabel(firstUseful(details?.shipment?.shippingMode, selected?.shippingMode))}
                       </div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
@@ -2046,19 +1809,19 @@ useEffect(() => {
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Status do envio</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.shipment?.status, selected?.shippingStatus)}
+                        {mlLabel(firstUseful(details?.shipment?.status, selected?.shippingStatus))}
                       </div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Substatus</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.shipment?.substatus, selected?.shippingSubstatus)}
+                        {mlLabel(firstUseful(details?.shipment?.substatus, selected?.shippingSubstatus))}
                       </div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Logística</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.shipment?.logisticType)}
+                        {displayText(details?.shipment?.logisticType, logisticLabel(selected?.logisticKey))}
                       </div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
@@ -2125,23 +1888,23 @@ useEffect(() => {
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Status API</div>
                       <div className="mt-1 font-semibold text-spv-ink">
-                        {displayText(details?.invoice?.status, selected?.invoiceStatus)}
+                        {mlLabel(firstUseful(details?.invoice?.status, selected?.invoiceStatus))}
                       </div>
                     </div>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-spv-line bg-spv-surface backdrop-blur-none shadow-none p-5">
-                  <div className="text-[12px] font-extrabold text-spv-ink">Claim</div>
+                  <div className="text-[12px] font-extrabold text-spv-ink">Reclamação</div>
 
                   <div className="mt-4 grid grid-cols-2 md:grid-cols-3 gap-3 text-[12px]">
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Tipo</div>
-                      <div className="mt-1 font-semibold text-spv-ink">{displayText(details?.claim?.type)}</div>
+                      <div className="mt-1 font-semibold text-spv-ink">{mlLabel(details?.claim?.type)}</div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Stage</div>
-                      <div className="mt-1 font-semibold text-spv-ink">{displayText(details?.claim?.stage)}</div>
+                      <div className="mt-1 font-semibold text-spv-ink">{mlLabel(details?.claim?.stage)}</div>
                     </div>
                     <div className="rounded-xl border border-spv-line bg-spv-surface p-3">
                       <div className="text-spv-muted">Resolution</div>
@@ -2182,7 +1945,7 @@ useEffect(() => {
                       </div>
                     ) : !selected?.claimId && !selected?.packId && !selected?.orderId ? (
                       <div className="rounded-xl border border-spv-line bg-spv-surface p-4 text-[13px] text-spv-ink">
-                        Este item não possui claim, pack ou pedido vinculado para carregar mensagens.
+                        Este item não possui reclamação, pacote ou pedido vinculado para carregar mensagens.
                       </div>
                     ) : buyerMessages.length === 0 && mediationMessages.length === 0 ? (
                       <div className="rounded-xl border border-spv-line bg-spv-surface p-4 text-[13px] text-spv-ink">
