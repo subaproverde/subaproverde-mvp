@@ -53,6 +53,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
   ];
   const managementItems = [
     { href: "/admin/dashboard", label: "Administração", icon: ShieldCheck },
+    { href: "/admin/atendimento", label: "Atendimento", icon: ClipboardList },
     { href: "/admin/relatorios/atrasos", label: "Relatório de atrasos", icon: ClipboardList },
     { href: "/app/visao-geral", label: "Visão geral", icon: LayoutDashboard },
     { href: "/admin/remocoes", label: "Remoções", icon: BriefcaseBusiness },

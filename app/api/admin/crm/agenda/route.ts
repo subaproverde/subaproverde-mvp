@@ -20,6 +20,24 @@ export async function GET(req: Request) {
   const { workspace } = await getCrmWorkspace();
   if (!workspace) return NextResponse.json({ ok: false, error: "Workspace do CRM não encontrado." }, { status: 404 });
   const url = new URL(req.url);
+  const taskId = cleanText(url.searchParams.get("taskId"), 100);
+  if (taskId) {
+    const { data: task, error } = await supabaseApiAdmin.from("crm_tasks")
+      .select("id,title,contact_id,status,due_at,completed_at")
+      .eq("workspace_id", workspace.id).eq("id", taskId).eq("task_type", "appointment").maybeSingle();
+    if (error) return NextResponse.json({ ok: false, error: "Falha ao consultar o atendimento." }, { status: 500 });
+    if (!task) return NextResponse.json({ ok: false, error: "Atendimento não encontrado na agenda." }, { status: 404 });
+    const contact = task.contact_id
+      ? await supabaseApiAdmin.from("crm_contacts").select("name,company_name")
+        .eq("workspace_id", workspace.id).eq("id", task.contact_id).maybeSingle()
+      : null;
+    if (contact?.error) return NextResponse.json({ ok: false, error: "Falha ao consultar o cliente." }, { status: 500 });
+    const identities = task.contact_id ? await supabaseApiAdmin.from("crm_contact_identities").select("external_id")
+      .eq("workspace_id", workspace.id).eq("contact_id", task.contact_id).eq("channel", "mercado_livre") : null;
+    const linkedAccountIds = (identities?.data ?? []).map((identity) => identity.external_id);
+    return NextResponse.json({ ok: true, operatorId: auth.user.id, linkedAccountIds, task: { ...task, contact: contact?.data ?? null } },
+      { headers: { "Cache-Control": "no-store" } });
+  }
   const start = url.searchParams.get("start") || new Date(Date.now() - 7 * 86_400_000).toISOString();
   const end = url.searchParams.get("end") || new Date(Date.now() + 35 * 86_400_000).toISOString();
 
@@ -71,6 +89,19 @@ export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
   const taskId = cleanText(body.taskId, 100);
   if (!taskId) return NextResponse.json({ ok: false, error: "Compromisso não informado." }, { status: 400 });
+  if (body.attendanceFinish === true) {
+    const result = await supabaseApiAdmin.from("crm_tasks")
+      .update({ status: "done", completed_at: new Date().toISOString() })
+      .eq("workspace_id", workspace.id).eq("id", taskId).eq("task_type", "appointment")
+      .in("status", ["pending", "in_progress"]).select("id,completed_at").maybeSingle();
+    if (result.error) return NextResponse.json({ ok: false, error: "Não foi possível concluir o atendimento." }, { status: 500 });
+    if (result.data) return NextResponse.json({ ok: true, task: result.data });
+    const completed = await supabaseApiAdmin.from("crm_tasks").select("id,completed_at")
+      .eq("workspace_id", workspace.id).eq("id", taskId).eq("task_type", "appointment").eq("status", "done").maybeSingle();
+    if (completed.error) return NextResponse.json({ ok: false, error: "Falha ao conferir a conclusão do atendimento." }, { status: 500 });
+    if (completed.data) return NextResponse.json({ ok: true, task: completed.data });
+    return NextResponse.json({ ok: false, error: "O compromisso não está disponível para conclusão." }, { status: 409 });
+  }
   const updates: Record<string, unknown> = {};
   if (body.status !== undefined) {
     if (!["pending", "in_progress", "done", "cancelled"].includes(body.status)) return NextResponse.json({ ok: false, error: "Status inválido." }, { status: 400 });

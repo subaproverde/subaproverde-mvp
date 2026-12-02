@@ -857,15 +857,6 @@ export default function DashboardClient({
     setVisibleMonth(monthStart(date));
   }
 
-  function openScheduler(iso = selectedDate, type: AppointmentType = "tarefa") {
-    setSelectedDate(iso);
-    setEditingAppointmentId(null);
-    setForm(defaultForm(iso, clients[0]?.id ?? "", type));
-    setClientFormOpen(false);
-    setClientDraft(emptyClientDraft());
-    setShowScheduler(true);
-  }
-
   function openOpportunityScheduler(clientId: string, clientName: string, potential: number, iso = today) {
     setSelectedDate(iso);
     setEditingAppointmentId(null);
@@ -1059,14 +1050,13 @@ export default function DashboardClient({
             <RadioTower className="h-4 w-4" aria-hidden="true" />
             Dashboard ao vivo
           </Link>
-          <button
-            type="button"
-            onClick={() => openScheduler(today, "tarefa")}
+          <Link
+            href="/admin/crm/agenda?new=1"
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/14 px-4 text-sm font-semibold text-emerald-50 transition hover:bg-emerald-400/18"
           >
             <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            Agendar no calendário
-          </button>
+            Agendar no CRM
+          </Link>
         </div>
       </section>
 
@@ -1390,7 +1380,7 @@ export default function DashboardClient({
             appointments={selectedAppointments}
             dueRemovals={selectedDueRemovals}
             getClientName={clientNameById}
-            onSchedule={() => openScheduler(selectedDate, "tarefa")}
+            onSchedule={() => window.location.assign(`/admin/crm/agenda?new=1&date=${encodeURIComponent(selectedDate)}`)}
             onEditAppointment={openEditAppointment}
             onDeleteAppointment={deleteAppointment}
           />
