@@ -29,7 +29,7 @@ export default function SellerSummaryView({ name, sellerId, mlUserId, actions, r
     return !estimated && rate !== null && rate >= recoveryLimits[key] && rate <= 1;
   });
   const medalBadge = <MedalBadge medal={medal} aboveMedalGoal={aboveMedalGoal} />;
-  const download = <SellerReportDownload data={{ name, sellerId, mlUserId, reputation, medal, mediationsPeriod, totalImpact, priority, recoveryMetrics, commerce, alerts, cases }} />;
+  const download = <SellerReportDownload data={{ name, sellerId, mlUserId, reputation, medal, mediationsPeriod, totalImpact, recoveryMetrics, commerce, alerts, cases }} />;
   if (reportOnly) {
     return <section className="rounded-xl border border-spv-line bg-spv-surface p-5">
       <h2>Reputação e recuperação</h2>

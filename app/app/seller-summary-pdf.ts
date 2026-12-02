@@ -3,7 +3,7 @@ import { greenRecoveryLimits, impactSeverity, recoveryForLimit, recoveryLimits }
 import { sellerMedals } from "../../lib/sellerMedal";
 import type { SellerSummaryViewProps } from "./SellerSummaryView";
 
-export type SellerReportData = Omit<SellerSummaryViewProps, "actions" | "reportOnly">;
+export type SellerReportData = Omit<SellerSummaryViewProps, "actions" | "reportOnly" | "priority">;
 
 const colors = {
   dark: "#122b23", ink: "#183129", muted: "#4d675e", line: "#d8e4dc", pale: "#f3f8f4",
@@ -16,13 +16,6 @@ const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 const keys = Object.keys(recoveryLimits) as (keyof typeof recoveryLimits)[];
 const W = 182;
 const margin = 14;
-
-const suggestions = {
-  claims: "Revise o motivo e as evidências dos impactos ativos. Priorize pedidos com fundamento para revisão.",
-  mediations: "Confira as mediações que afetam a reputação, os prazos e as decisões da plataforma.",
-  cancellations: "Separe os cancelamentos atribuídos à loja e confira quais podem ser revisados.",
-  delays: "Compare a previsão com o despacho registrado e reúna comprovantes das divergências.",
-};
 
 function goal(count: number | null, rate: number | null, limit: number, inclusive: boolean, estimated?: boolean) {
   const result = recoveryForLimit(count, rate, limit, inclusive);
@@ -179,25 +172,27 @@ export function createSellerReport(report: SellerReportData, logo?: Uint8Array, 
     write(count + period, 158, y + 8, 7, colors.muted);
   });
 
-  section("Onde agir primeiro", 188);
-  const candidates = metrics.filter((metric) => !metric.estimated && metric.rate !== null && metric.tone !== "unknown");
-  const critical = candidates.filter((metric) => metric.tone === "critical").sort((a, b) => b.rate! / b.green - a.rate! / a.green);
-  const near = candidates.filter((metric) => metric.tone === "warning").sort((a, b) => b.rate! / b.medal - a.rate! / a.medal);
-  const first = critical[0] ?? near[0];
-  const other = (critical.length ? critical : near)[1];
-  const actions = first ? [
-    [`Prioridade · ${first.label}`, `${percent.format(first.rate!)} ante a meta ${first.tone === "critical" ? "verde de " + percent.format(first.green) : "da medalha de " + percent.format(first.medal)}. ${suggestions[first.key]}`],
-    other ? [`Em seguida · ${other.label}`, `${percent.format(other.rate!)} ante a meta ${other.tone === "critical" ? "verde de " + percent.format(other.green) : "da medalha de " + percent.format(other.medal)}. ${suggestions[other.key]}`]
-      : ["Acompanhe a meta", "Depois de uma revisão confirmada, atualize a leitura para verificar se a taxa mudou."],
-  ] : [
-    ["Indicadores disponíveis", candidates.length
-      ? "As taxas verificáveis estão dentro da meta da medalha. Continue acompanhando os impactos ativos e as novas ocorrências."
-      : "As taxas verificáveis estão indisponíveis. Atualize a conexão com o Mercado Livre antes de priorizar tratativas."],
+  section("Leitura dos indicadores", 188);
+  const measured = metrics.filter((metric) => !metric.estimated && metric.tone !== "unknown");
+  const outsideGreen = measured.filter((metric) => metric.tone === "critical").length;
+  const outsideMedal = measured.filter((metric) => metric.tone !== "good").length;
+  const readings = [
+    ["Meta da cor verde", measured.length
+      ? `${outsideGreen} de ${measured.length} indicadores verificados estão acima do limite da cor verde.`
+      : "Sem indicadores verificados nesta leitura."],
+    ["Meta da medalha", measured.length
+      ? `${outsideMedal} de ${measured.length} indicadores verificados estão fora da meta da medalha.`
+      : "Sem indicadores verificados para avaliar a meta da medalha."],
   ];
-  actions.push(["Prioridade por volume no painel", report.priority]);
+  const largest = metrics
+    .filter((metric) => !metric.estimated && metric.count !== null && metric.count > 0)
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
+  if (largest?.count) {
+    readings.push(["Maior volume registrado", `${largest.label}: ${fmt.format(largest.count)} ${largest.count === 1 ? "impacto registrado" : "impactos registrados"}.`]);
+  }
   let insightY = 195;
-  for (const [label, detail] of actions) {
-    block(margin, insightY, W, 21, label.startsWith("Prioridade") ? "#e7f4dc" : colors.pale);
+  for (const [label, detail] of readings) {
+    block(margin, insightY, W, 21, label === "Meta da cor verde" ? "#e7f4dc" : colors.pale);
     write(label, 19, insightY + 6, 9, colors.green, true);
     wrap(detail, 19, insightY + 11, W - 10, 9, colors.muted);
     insightY += 25;
