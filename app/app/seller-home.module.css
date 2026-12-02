@@ -145,7 +145,9 @@
 .recoveryStats .recoveryRate { font-variant-numeric: tabular-nums; }
 .recoveryStats .recoveryDetail { color: var(--muted); font-size: 12px; letter-spacing: normal; }
 .recoveryStats .recoveryResult { display: grid; gap: 3px; margin-top: 12px; font-size: 13px; letter-spacing: normal; }
-.recoveryResult span, .recoveryResult small { color: var(--muted); font-size: 12px; }
+.recoveryResult + .recoveryResult { border-top: 1px solid var(--line); padding-top: 12px; }
+.recoveryResult span { font-size: 12px; font-weight: 650; }
+.recoveryResult small { color: var(--muted); font-size: 12px; }
 .recoveryResult strong { font-size: 14px; font-weight: 650; }
 .recoveryResult[data-status="reached"] strong { color: var(--green-text); }
 @media (max-width: 850px) {
