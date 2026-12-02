@@ -34,3 +34,14 @@ export function recoveryForLimit(count: number | null, rate: number | null, limi
   const removals = inclusive ? Math.ceil(stableDistance) : Math.floor(stableDistance) + 1;
   return { state: "above", removals: Math.min(count, Math.max(1, removals)), reduction } as const;
 }
+
+export function impactSeverity(rate: number | null, medal: number, green: number) {
+  if (rate === null || !Number.isFinite(rate) || rate < 0 || rate > 1) {
+    return { tone: "unknown", fill: 0 } as const;
+  }
+  if (rate < medal) return { tone: "good", fill: rate / medal * 38 } as const;
+  if (rate <= green) {
+    return { tone: "warning", fill: 38 + (rate - medal) / (green - medal) * 34 } as const;
+  }
+  return { tone: "critical", fill: Math.min(100, 72 + (rate - green) / green * 28) } as const;
+}

@@ -8,6 +8,7 @@ import { authFetch } from "@/lib/authFetch";
 import type { ReputationLevel } from "@/app/components/reputation/ReputationThermometer";
 import SellerSwitcher from "@/app/components/SellerSwitcher";
 import SellerSummaryView from "./SellerSummaryView";
+import { sellerMedalTier, type SellerMedal } from "@/lib/sellerMedal";
 import s from "./seller-home.module.css";
 
 type MlMetric = {
@@ -21,7 +22,6 @@ type MlMe = {
   nickname?: string;
   seller_experience?: string | null;
   power_seller_status?: string | null;
-  tags?: string[];
   seller_reputation?: {
     level_id?: string | null;
     power_seller_status?: string | null;
@@ -55,13 +55,6 @@ type MetricRates = {
   mediations: number | null;
   cancellations: number | null;
   delays: number | null;
-};
-
-type MedalInfo = {
-  label: string;
-  detail: string;
-  tone: "emerald" | "amber" | "sky" | "slate";
-  raw: string;
 };
 
 type SellerCommerce = {
@@ -150,68 +143,37 @@ function repTextFromLevel(level: ReputationLevel) {
   return "Saudável";
 }
 
-function medalFromMl(data: MlMe | null): MedalInfo {
-  const rep = data?.seller_reputation ?? {};
-  const rawCandidates = [
-    rep.power_seller_status,
-    data?.power_seller_status,
-    ...(Array.isArray(data?.tags) ? data.tags : []),
-  ]
-    .filter(Boolean)
-    .map((item) => String(item).toLowerCase());
+function medalFromMl(data: MlMe, sellerId: string, history?: { tier?: unknown; observedAt?: string }): SellerMedal {
+  const official = data.seller_reputation?.power_seller_status;
+  const status = official === undefined ? data.power_seller_status : official;
+  const current = sellerMedalTier(status);
+  const storageKey = data.id ? `spv-medal:${sellerId}:${data.id}` : null;
 
-  const raw = rawCandidates.join(" ");
-
-  if (raw.includes("platinum")) {
-    return {
-      label: "Mercado Líder Platinum",
-      detail: "Maior faixa de medalha do Mercado Livre",
-      tone: "sky",
-      raw,
-    };
+  if (current) {
+    try {
+      if (storageKey) localStorage.setItem(storageKey, JSON.stringify({ tier: current, observedAt: new Date().toISOString() }));
+    } catch {
+      // The current tier is still available when browser storage is disabled.
+    }
+    return { tier: current, state: "active" };
   }
 
-  if (raw.includes("gold")) {
-    return {
-      label: "Mercado Líder Gold",
-      detail: "Medalha avançada de performance",
-      tone: "amber",
-      raw,
-    };
-  }
+  if (status !== null) return { tier: null, state: "unavailable" };
 
-  if (
-    raw.includes("silver") ||
-    raw.includes("mercadolider") ||
-    raw.includes("mercado_lider") ||
-    raw.includes("leader")
-  ) {
-    return {
-      label: "Mercado Líder",
-      detail: "Conta com medalha ativa",
-      tone: "emerald",
-      raw,
-    };
+  let observed = history;
+  try {
+    const cached = storageKey ? JSON.parse(localStorage.getItem(storageKey) ?? "null") : null;
+    if (sellerMedalTier(cached?.tier) && Date.parse(cached?.observedAt) > (Date.parse(history?.observedAt ?? "") || 0)) {
+      observed = cached;
+    }
+  } catch {
+    // Existing reputation snapshots can still identify the previous tier.
   }
-
-  return {
-    label: "Sem medalha",
-    detail: "ML não retornou medalha ativa",
-    tone: "slate",
-    raw,
-  };
+  const tier = sellerMedalTier(observed?.tier);
+  return tier ? { tier, state: "previous" } : { tier: null, state: "none" };
 }
-
 function metricRate(metric?: MlMetric) {
   return nullableNumber(metric?.rate);
-}
-
-function formatPercent(value: number | null) {
-  if (value === null) return "-";
-  const normalized = value > 1 ? value : value * 100;
-  return `${normalized.toLocaleString("pt-BR", {
-    maximumFractionDigits: normalized >= 10 ? 1 : 2,
-  })}%`;
 }
 
 function formatNumber(value: number) {
@@ -252,7 +214,7 @@ export default function SellerSummaryPage() {
 
   const [repLevel, setRepLevel] = useState<ReputationLevel>("amarelo");
   const [score, setScore] = useState<number | null>(null);
-  const [medal, setMedal] = useState<MedalInfo>(() => medalFromMl(null));
+  const [medal, setMedal] = useState<SellerMedal>({ tier: null, state: "unavailable" });
   const [impactMetrics, setImpactMetrics] = useState<ImpactMetrics>(emptyImpact);
   const [rates, setRates] = useState<MetricRates>(emptyRates);
   const [commerce, setCommerce] = useState<SellerCommerce>(emptyCommerce);
@@ -339,7 +301,7 @@ export default function SellerSummaryPage() {
           setMlUserId(d.id ? String(d.id) : "");
           setRepLevel(nextLevel);
           setScore(numberValue(meJson?.computed?.score) || null);
-          setMedal(medalFromMl(d));
+          setMedal(medalFromMl(d, sid, meJson.lastMedal));
           setImpactMetrics({
             claims: numberValue(metrics.claims?.value),
             mediations: 0,
@@ -365,7 +327,7 @@ export default function SellerSummaryPage() {
           setScore(null);
           setStoreName("-");
           setMlUserId("");
-          setMedal(medalFromMl(null));
+          setMedal({ tier: null, state: "unavailable" });
           setImpactMetrics(emptyImpact);
           setRates(emptyRates);
           setCommerce(emptyCommerce);
@@ -441,15 +403,10 @@ export default function SellerSummaryPage() {
     mlUserId={mlUserId}
     actions={<><SellerSwitcher variant="graphite" /><button type="button" onClick={() => window.location.reload()} className={s.secondaryButton}><RefreshCw size={15} aria-hidden="true" />Atualizar</button></>}
     reputation={{ level: repLevel, label: repText, score, available: accountAvailable }}
-    medal={accountAvailable ? medal : { label: "Indisponível", detail: "Aguardando dados da conta" }}
+    medal={accountAvailable ? medal : { tier: null, state: "unavailable" }}
     totalImpact={accountAvailable && mediationAvailable ? totalImpact : null}
     priority={accountAvailable && mediationAvailable ? topRisk : "Atualize os dados para identificar a prioridade da conta."}
-    impacts={[
-      { label: "Reclamações", value: accountAvailable ? impactMetrics.claims : null, rate: accountAvailable ? formatPercent(rates.claims) : "—" },
-      { label: "Mediações", value: mediationAvailable ? impactMetrics.mediations : null, rate: mediationAvailable ? formatPercent(rates.mediations) : "—", period: mediationsPeriod },
-      { label: "Cancelamentos", value: accountAvailable ? impactMetrics.cancellations : null, rate: accountAvailable ? formatPercent(rates.cancellations) : "—" },
-      { label: "Atrasos", value: accountAvailable ? impactMetrics.delays : null, rate: accountAvailable ? formatPercent(rates.delays) : "—" },
-    ]}
+    mediationsPeriod={mediationAvailable ? mediationsPeriod : undefined}
     recoveryMetrics={{
       claims: { label: "Reclamações", count: accountAvailable ? impactMetrics.claims : null, rate: accountAvailable ? rates.claims : null },
       mediations: { label: "Mediações", count: mediationAvailable ? impactMetrics.mediations : null, rate: mediationAvailable ? rates.mediations : null, estimated: mediationEstimated },

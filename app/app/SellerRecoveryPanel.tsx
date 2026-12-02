@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { greenRecoveryLimits, recoveryForLimit, recoveryLimits } from "@/lib/medalRecovery";
 import s from "./seller-home.module.css";
 
@@ -44,16 +45,20 @@ function RecoveryTarget({ title, metric, limit, inclusive }: {
 
 export default function SellerRecoveryPanel({
   metrics,
+  medalBadge,
 }: {
   metrics: Record<keyof typeof recoveryLimits, RecoveryMetric>;
+  medalBadge: ReactNode;
 }) {
   const keys = Object.keys(recoveryLimits) as (keyof typeof recoveryLimits)[];
 
   return (
     <section className={`${s.commercePanel} ${s.recoveryPanel}`} aria-labelledby="recovery-title">
-      <header>
+      <header className={s.recoveryHeader}><div>
         <h2 id="recovery-title">Panorama de Recuperação</h2>
         <p>Impactos a remover para atingir as metas de cor verde e de medalha.</p>
+        </div>
+        {medalBadge}
       </header>
 
       <dl className={`${s.commerceStats} ${s.recoveryStats}`}>

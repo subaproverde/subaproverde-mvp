@@ -1,5 +1,7 @@
 // app/api/ml/account/me/route.ts
 import { NextRequest } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { sellerMedalTier } from "@/lib/sellerMedal";
 import { getValidMlAccessToken } from "@/lib/mlToken"; // ajuste se o caminho for outro
 import { authErrorResponse, requireSellerAccess } from "@/lib/apiAuth";
 

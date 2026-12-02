@@ -84,13 +84,22 @@
 .reputationFoot strong { display: block; font-weight: 500; font-size: 13px; }
 .reputationFoot span { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
 .impactList { padding: 0 24px; }
-.impactRow { padding: 12px 0; }
-.impactRow > div:first-child { display: flex; justify-content: space-between; gap: 15px; align-items: baseline; }
-.impactRow strong { font-weight: 500; font-size: 13px; }
-.impactRow span { font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.impactTrack { height: 4px; background: #3a4442; border-radius: 4px; overflow: hidden; margin-top: 9px; }
-.impactTrack i { display: block; height: 100%; background: #60b838; border-radius: 4px; }
-.impactRow p { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.impactRow { padding: 12px 0; --severity: var(--muted); }
+.impactRow[data-tone="good"] { --severity: var(--green-text); }
+.impactRow[data-tone="warning"] { --severity: var(--spv-impact-warning, #f4bc68); }
+.impactRow[data-tone="critical"] { --severity: var(--spv-impact-critical, #ff939b); }
+.impactHeading, .impactMeta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.impactHeading strong { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.impactHeading strong svg { color: var(--severity); }
+.impactHeading span { font-size: 19px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.impactTrack { position: relative; height: 8px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--line); }
+.impactTrack i { position: absolute; inset: 0; background: linear-gradient(90deg, #75c84d 0%, #98c84d 34%, #e5b550 44%, #e99641 69%, #ed6a53 76%, #d94d60 100%); transition: clip-path .38s ease-out; }
+.impactTrack b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); opacity: .65; }
+.medalTick { left: 38%; }
+.greenTick { left: 72%; }
+.impactMeta { margin-top: 6px; font-size: 11px; }
+.impactMeta strong { color: var(--severity); font-weight: 650; }
+.impactMeta small { color: var(--muted); font-size: inherit; }
 .priorityNote { display: flex; gap: 10px; padding: 15px 24px; background: #2b342b; border-top: 1px solid var(--line); margin-top: 12px; }
 .priorityNote svg { color: var(--green-text); margin-top: 2px; }
 .priorityNote strong { font-size: 12px; font-weight: 500; display: block; color: #c0dfb4; }
@@ -155,3 +164,15 @@
   .recoveryStats > div:nth-child(odd) { border-left: 0; padding-left: 0; }
   .recoveryStats > div:nth-child(n+3) { padding-top: 12px; border-top: 1px solid var(--line); }
 }
+
+.medalBadge { display: flex; align-items: center; gap: 9px; min-width: 0; --metal: #a8b7c2; --metal-dark: #334450; }
+.medalBadge[data-tier="gold"] { --metal: #f4cc6a; --metal-dark: #563900; }
+.medalBadge[data-tier="platinum"] { --metal: #ddd7ff; --metal-dark: #3c306e; }
+.medalIcon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; color: var(--metal-dark); background: linear-gradient(145deg, #fff, var(--metal) 68%); }
+.medalBadge[data-tier="unknown"] .medalIcon { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.medalBadge strong, .metrics .medalBadge strong { display: block; min-height: 0; font-size: 13px; font-weight: 650; line-height: 1.3; letter-spacing: 0; }
+.medalBadge small, .metrics .medalBadge small { display: block; color: var(--muted); margin-top: 3px; font-size: 11px; line-height: 1.35; }
+.metrics .medalBadge { margin-top: 7px; }
+.recoveryHeader { display: flex; justify-content: space-between; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
+.medalBadge[data-risk="true"] small, .metrics .medalBadge[data-risk="true"] small { color: var(--spv-impact-warning, #f4bc68); }
+:global(html[data-spv-theme="light"]) .root { --spv-impact-warning: #805209; --spv-impact-critical: #a52727; }
