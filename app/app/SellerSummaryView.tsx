@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Award, CheckCheck, CircleAlert, Clock3, ShieldCheck } from "lucide-react";
 import s from "./seller-home.module.css";
 import SellerReputationGauge from "./SellerReputationGauge";
+import SellerRecoveryPanel from "./SellerRecoveryPanel";
+import type { ComponentProps } from "react";
 
 export type SellerSummaryViewProps = {
   name: string; sellerId: string; mlUserId: string; actions: ReactNode;
@@ -10,13 +12,14 @@ export type SellerSummaryViewProps = {
   medal: { label: string; detail: string };
   impacts: { label: string; value: number | null; rate: string; period?: string }[];
   totalImpact: number | null; priority: string;
+  recoveryMetrics: ComponentProps<typeof SellerRecoveryPanel>["metrics"];
   commerce: { completed: string; canceled: string; positive: string; neutral: string; negative: string; experience: string };
   alerts: { id: string | number; title: string; meta: string }[];
   cases: { id: string | number; title: string; meta: string }[];
 };
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("pt-BR");
 
-export default function SellerSummaryView({ name, sellerId, mlUserId, actions, reputation, medal, impacts, totalImpact, priority, commerce, alerts, cases }: SellerSummaryViewProps) {
+export default function SellerSummaryView({ name, sellerId, mlUserId, actions, reputation, medal, impacts, totalImpact, priority, recoveryMetrics, commerce, alerts, cases }: SellerSummaryViewProps) {
   const max = Math.max(1, ...impacts.map((item) => item.value ?? 0));
   return <div className={s.summary}>
     <section className={s.heading}>
@@ -47,6 +50,7 @@ export default function SellerSummaryView({ name, sellerId, mlUserId, actions, r
       </section>
     </div>
     <section className={s.commercePanel} aria-labelledby="commerce-title"><div><span className={s.kicker}>PANORAMA COMERCIAL</span><h2 id="commerce-title">Confiança, em números.</h2><p>Avaliações retornadas pelo Mercado Livre.</p></div><dl className={s.commerceStats}><div><dt>Positivas</dt><dd>{commerce.positive}</dd></div><div><dt>Neutras</dt><dd>{commerce.neutral}</dd></div><div><dt>Negativas</dt><dd>{commerce.negative}</dd></div></dl></section>
+    <SellerRecoveryPanel metrics={recoveryMetrics} />
     <div className={s.activityGrid}>
       <Activity title="Alertas recentes" subtitle="Últimas ocorrências sincronizadas" empty="Nenhum alerta por enquanto." items={alerts} icon={<CircleAlert size={18} />} />
       <Activity title="Chamados em andamento" subtitle="Últimos casos ainda não finalizados" empty="Nenhum chamado em andamento." items={cases} icon={<Clock3 size={18} />} />

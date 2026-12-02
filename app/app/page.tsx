@@ -244,6 +244,7 @@ export default function SellerSummaryPage() {
   const [loadError, setLoadError] = useState("");
   const [accountAvailable, setAccountAvailable] = useState(false);
   const [mediationAvailable, setMediationAvailable] = useState(false);
+  const [mediationEstimated, setMediationEstimated] = useState(false);
 
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [mlUserId, setMlUserId] = useState("");
@@ -373,6 +374,7 @@ export default function SellerSummaryPage() {
         const mediationJson = await mediationRes.json().catch(() => ({}));
         if (alive && mediationRes.ok && mediationJson?.ok) {
           setMediationAvailable(true);
+          setMediationEstimated(mediationJson.metric?.rateEstimated !== false);
           const mediations = numberValue(mediationJson.metric?.value);
           const mediationRate = nullableNumber(mediationJson.metric?.rate);
           const periodDays = numberValue(mediationJson.metric?.periodDays);
@@ -448,6 +450,12 @@ export default function SellerSummaryPage() {
       { label: "Cancelamentos", value: accountAvailable ? impactMetrics.cancellations : null, rate: accountAvailable ? formatPercent(rates.cancellations) : "—" },
       { label: "Atrasos", value: accountAvailable ? impactMetrics.delays : null, rate: accountAvailable ? formatPercent(rates.delays) : "—" },
     ]}
+    recoveryMetrics={{
+      claims: { label: "Reclamações", count: accountAvailable ? impactMetrics.claims : null, rate: accountAvailable ? rates.claims : null },
+      mediations: { label: "Mediações", count: mediationAvailable ? impactMetrics.mediations : null, rate: mediationAvailable ? rates.mediations : null, estimated: mediationEstimated },
+      cancellations: { label: "Cancelamentos", count: accountAvailable ? impactMetrics.cancellations : null, rate: accountAvailable ? rates.cancellations : null },
+      delays: { label: "Atrasos", count: accountAvailable ? impactMetrics.delays : null, rate: accountAvailable ? rates.delays : null },
+    }}
     commerce={{ completed: display(commerce.completed), canceled: display(commerce.canceled), positive: display(commerce.positive), neutral: display(commerce.neutral), negative: display(commerce.negative), experience: accountAvailable ? experienceLabel(commerce.experience) : "—" }}
     alerts={alerts.map((item) => ({ id: item.id, title: item.reason ?? "Reclamação", meta: `Caso ML ${item.ml_case_id ?? "—"} · ${item.status ?? "sem status"} · ${formatDateTime(item.synced_at)}` }))}
     cases={inProgress.map((item) => ({ id: item.id, title: `Caso #${String(item.id).slice(0, 6)} · ${item.status ?? "aberto"}`, meta: `Protocolo ${item.protocol_number ?? "—"} · ${formatDateTime(item.created_at)}` }))}
