@@ -176,3 +176,6 @@
 .recoveryHeader { display: flex; justify-content: space-between; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
 .medalBadge[data-risk="true"] small, .metrics .medalBadge[data-risk="true"] small { color: var(--spv-impact-warning, #f4bc68); }
 :global(html[data-spv-theme="light"]) .root { --spv-impact-warning: #805209; --spv-impact-critical: #a52727; }
+.exportButton { background: var(--green); border-color: var(--green); color: var(--spv-on-accent); font-weight: 650; }
+.exportButton:hover { background: var(--green-text); border-color: var(--green-text); color: var(--paper); }
+.exportError { max-width: 235px; margin-top: 5px; color: var(--spv-impact-critical, #ff939b); font-size: 12px; }

@@ -4,11 +4,13 @@ import { ArrowRight, ArrowUpRight, Award, Ban, CheckCheck, CircleAlert, Clock3, 
 import s from "./seller-home.module.css";
 import SellerReputationGauge from "./SellerReputationGauge";
 import SellerRecoveryPanel from "./SellerRecoveryPanel";
+import SellerReportDownload from "./SellerReportDownload";
 import type { ComponentProps } from "react";
 import { greenRecoveryLimits, recoveryLimits, impactSeverity } from "@/lib/medalRecovery";
 import { sellerMedals, type SellerMedal } from "@/lib/sellerMedal";
 
 export type SellerSummaryViewProps = {
+  reportOnly?: boolean;
   name: string; sellerId: string; mlUserId: string; actions: ReactNode;
   reputation: { level: string; label: string; score: number | null; available: boolean };
   medal: SellerMedal;
@@ -21,16 +23,24 @@ export type SellerSummaryViewProps = {
 };
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("pt-BR");
 
-export default function SellerSummaryView({ name, sellerId, mlUserId, actions, reputation, medal, mediationsPeriod, totalImpact, priority, recoveryMetrics, commerce, alerts, cases }: SellerSummaryViewProps) {
+export default function SellerSummaryView({ name, sellerId, mlUserId, actions, reputation, medal, mediationsPeriod, totalImpact, priority, recoveryMetrics, commerce, alerts, cases, reportOnly }: SellerSummaryViewProps) {
   const aboveMedalGoal = (Object.keys(recoveryLimits) as ImpactKey[]).some((key) => {
     const { rate, estimated } = recoveryMetrics[key];
     return !estimated && rate !== null && rate >= recoveryLimits[key] && rate <= 1;
   });
   const medalBadge = <MedalBadge medal={medal} aboveMedalGoal={aboveMedalGoal} />;
+  const download = <SellerReportDownload data={{ name, sellerId, mlUserId, reputation, medal, mediationsPeriod, totalImpact, priority, recoveryMetrics, commerce, alerts, cases }} />;
+  if (reportOnly) {
+    return <section className="rounded-xl border border-spv-line bg-spv-surface p-5">
+      <h2>Reputação e recuperação</h2>
+      <p className="my-3 text-sm text-spv-muted">{reputation.available ? name : "Dados de reputação indisponíveis para esta conta."}</p>
+      <div className={s.headingActions}>{actions}{download}</div>
+    </section>;
+  }
   return <div className={s.summary}>
     <section className={s.heading}>
       <div><p className={s.eyebrow}>SUA OPERAÇÃO, EM PERSPECTIVA</p><h1>{name === "-" ? "Resumo da conta" : name}</h1><p className={s.subtitle}>Uma leitura clara da sua reputação e dos próximos passos.</p></div>
-      <div className={s.headingActions}>{actions}</div>
+      <div className={s.headingActions}>{actions}{download}</div>
     </section>
     {!reputation.available && <div className={s.notice} role="status"><CircleAlert size={18} /><span>Os dados de reputação não estão disponíveis. Atualize a página ou verifique a conexão com o Mercado Livre.</span></div>}
     <section className={s.metrics} aria-label="Indicadores da conta">

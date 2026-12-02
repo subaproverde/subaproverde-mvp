@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, BrainCircuit, CircleDollarSign, ClipboardList, KanbanSquare, MessageCircle, ChevronRight, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Users, X } from "lucide-react";
 import s from "./seller-home.module.css";
+
+export const SellerAdminContext = createContext(false);
 
 export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "seller", email }: { children: ReactNode; isAdmin: boolean; onConnect?: () => Promise<void>; mode?: "seller" | "admin"; email?: string }) {
   const pathname = usePathname();
@@ -62,7 +64,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
   const current = allItems.filter(item => pathname === item.href || pathname?.startsWith(item.href + "/")).sort((a,b)=>b.href.length-a.href.length)[0];
   function links(items: typeof sellerItems) { return items.map(item => <Link key={item.href} href={item.href} className={current?.href === item.href ? s.activeNav : undefined} aria-current={current?.href === item.href ? "page" : undefined} onClick={() => setMenu(false)}><item.icon size={18} />{item.label}</Link>); }
   const navigation = <>
-    {mode === "admin" && isAdmin ? <><span className={s.navLabel}>CRM COMERCIAL</span>{links(crmItems)}<details className={s.navGroup}><summary>Meu espaço</summary>{links(sellerItems)}</details></> : <><span className={s.navLabel}>MEU ESPAÇO</span>{links(sellerItems)}{isAdmin && <details className={s.navGroup}><summary>CRM comercial</summary>{links(crmItems)}</details>}</>}
+    {mode === "admin" && isAdmin ? <><span className={s.navLabel}>CRM COMERCIAL</span>{links(crmItems)}<details className={s.navGroup}><summary>Meu espaço</summary>{links(sellerItems.filter((item) => item.href !== "/app/reports"))}</details>{links(sellerItems.filter((item) => item.href === "/app/reports"))}</> : <><span className={s.navLabel}>MEU ESPAÇO</span>{links(sellerItems)}{isAdmin && <details className={s.navGroup}><summary>CRM comercial</summary>{links(crmItems)}</details>}</>}
     {isAdmin && <details className={s.navGroup} open={managementItems.some(item => current?.href === item.href)}><summary>Gestão da operação</summary>{links(managementItems)}</details>}
   </>;
   return <div className={`${s.root} spv-workspace`} data-workspace={mode}>
@@ -80,7 +82,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
         {onConnect ? <button className={s.connect} disabled={connecting} onClick={async () => { setConnecting(true); setError(""); try { await onConnect(); } catch { setError("Não foi possível conectar. Tente novamente."); } finally { setConnecting(false); } }}>{connecting ? "Conectando…" : "Acessar Mercado Livre"}<ArrowUpRight size={16} /></button> : <span className={s.accountLabel}>{email || "Suba Pro Verde"}<small>Administração</small></span>}
       </header>
       {error && <p role="alert" className={s.connectionError}>{error}</p>}
-      <main id="seller-summary" className={s.main}>{children}</main>
+      <main id="seller-summary" className={s.main}><SellerAdminContext.Provider value={isAdmin}>{children}</SellerAdminContext.Provider></main>
       <footer className={s.footer}><span>Suba Pro Verde · Radar SPV</span><span>Mais clareza. Menos ruído.</span></footer>
     </div>
     {menu && <div className={s.menuOverlay} onClick={() => setMenu(false)}><div ref={menuRef} role="dialog" aria-modal="true" aria-label="Menu de navegação" className={s.mobileDrawer} onClick={(e) => e.stopPropagation()}><div className={s.mobileDrawerHead}><strong>Radar SPV</strong><button aria-label="Fechar menu" onClick={() => setMenu(false)}><X size={22} /></button></div><nav className={s.nav}>{navigation}<Link href="/logout"><LogOut size={18} /> Sair da conta</Link></nav></div></div>}

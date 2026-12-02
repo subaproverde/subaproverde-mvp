@@ -203,9 +203,11 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 export default function RemocoesClient({
   initialClients,
   initialRemovals,
+  reportOnly = false,
 }: {
   initialClients: AdminClient[];
   initialRemovals: AdminRemoval[];
+  reportOnly?: boolean;
 }) {
   const [clients, setClients] = useState(initialClients);
   const [removals, setRemovals] = useState(initialRemovals);
@@ -227,7 +229,7 @@ export default function RemocoesClient({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void (async () => {
-        const stored = readStoredAdminRemocoes();
+        const stored = reportOnly ? null : readStoredAdminRemocoes();
 
         if (stored?.clients) setClients(stored.clients);
         if (stored?.removals) setRemovals(stored.removals);
@@ -261,12 +263,12 @@ export default function RemocoesClient({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [reportOnly]);
 
   useEffect(() => {
-    if (!storageReady) return;
+    if (!storageReady || reportOnly) return;
     writeStoredAdminRemocoes(clients, removals);
-  }, [clients, removals, storageReady]);
+  }, [clients, removals, storageReady, reportOnly]);
 
   const clientById = useMemo(() => {
     const map = new Map<string, AdminClient>();
@@ -601,10 +603,9 @@ export default function RemocoesClient({
       </html>
     `;
 
-    const report = window.open("", "_blank", "noopener,noreferrer,width=1100,height=800");
-    if (!report) return;
-    report.document.write(html);
-    report.document.close();
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    window.open(url, "_blank", "noopener,noreferrer,width=1100,height=800");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   return (
@@ -623,29 +624,30 @@ export default function RemocoesClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Link
+          {!reportOnly && <Link
             href="/admin/remocoes/estacao"
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-sky-300/20 bg-sky-400/12 px-4 text-sm font-semibold text-sky-50 transition hover:bg-sky-400/18"
           >
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
             Estação de trabalho
-          </Link>
+          </Link>}
           <button
             type="button"
             onClick={openPrintableReport}
+            disabled={remoteLoading || (reportOnly && Boolean(syncError))}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-spv-line bg-spv-surface px-4 text-sm font-medium text-spv-ink transition hover:bg-spv-raised hover:text-spv-ink"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Exportar relatório
           </button>
-          <button
+          {!reportOnly && <button
             type="button"
             onClick={openNewDrawer}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/14 px-4 text-sm font-semibold text-emerald-50 transition hover:bg-emerald-400/18"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Novo atendimento
-          </button>
+          </button>}
         </div>
       </section>
 
@@ -659,7 +661,7 @@ export default function RemocoesClient({
           )}
         >
           {syncError
-            ? `Supabase: ${syncError} Os dados locais continuam visíveis como fallback.`
+            ? `Supabase: ${syncError} ${reportOnly ? "" : "Os dados locais continuam visíveis como fallback."}`
             : "Carregando dados do Supabase..."}
         </section>
       ) : null}
@@ -743,7 +745,7 @@ export default function RemocoesClient({
         </div>
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-[1fr_360px]">
+      {reportOnly ? <p className="text-sm text-spv-muted" aria-live="polite">{remoteLoading ? "Carregando registros..." : `${filtered.length} registro(s) nos filtros selecionados`}</p> : <section className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <div className="overflow-hidden rounded-xl border border-spv-line bg-spv-page">
           <div className="flex items-center justify-between border-b border-spv-line px-4 py-3">
             <div>
@@ -884,9 +886,9 @@ export default function RemocoesClient({
             </div>
           </div>
         </aside>
-      </section>
+      </section>}
 
-      {drawerOpen ? (
+      {!reportOnly && drawerOpen ? (
         <div className="fixed inset-0 z-[80]">
           <button
             type="button"
