@@ -540,7 +540,12 @@ function Footer() {
           />
           <span>Gestão de reputação, performance operacional e CX.</span>
         </div>
-        <div>© {new Date().getFullYear()} Suba Pro Verde. Todos os direitos reservados.</div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href="/politica-de-privacidade" className="underline underline-offset-4 hover:text-spv-ink">
+            Política de Privacidade
+          </Link>
+          <div>© {new Date().getFullYear()} Suba Pro Verde. Todos os direitos reservados.</div>
+        </div>
       </div>
     </footer>
   );
