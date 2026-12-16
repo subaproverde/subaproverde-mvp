@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Archive, Box, Check, ChevronLeft, ChevronRight, Clock3, Radar } from "lucide-react";
 import styles from "./Agenda3D.module.css";
+import MissionRadar from "./MissionRadar";
 import { pulseFor, localDate, clock, splitAgenda } from "./agenda3d-model";
 
 type Item = { id: string; title: string; due_at: string; status: string; contact: { name: string; company_name: string } | null };
@@ -93,6 +94,7 @@ export default function Agenda3D<T extends Item>({ tasks, now, onSelect, onCompl
       <div><span className={styles.kicker}><Radar size={16}/> VISÃO 3D</span><h2>Radar de compromissos</h2><p>O vermelho se intensifica nos últimos 120 minutos.</p></div>
       <button className={styles.jump} type="button" disabled={!next} onClick={focusNext}><Clock3 size={16}/> Ir ao próximo</button>
     </header>
+    <MissionRadar<T> items={upcoming} nextId={nextId} now={now} onOpen={onSelect} />
     <div className={styles.scene}>
       <div className={styles.floor} aria-hidden="true" />
       <div className={styles.horizon} aria-hidden="true" />
