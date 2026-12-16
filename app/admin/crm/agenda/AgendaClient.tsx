@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Ban, BellRing, CalendarCheck2, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Columns3, Expand, LayoutGrid, List, Minimize2, Pencil, Plus, RefreshCw, RotateCcw, UserRound, X } from "lucide-react";
 import { authFetch } from "@/lib/authFetch";
 import CrmSectionNav from "../components/CrmSectionNav";
+import Agenda3D from "./Agenda3D";
 
 type Contact = { id: string; name: string; company_name: string; phone: string };
 type Task = { id: string; contact_id: string | null; title: string; description: string; task_type: string; status: string; priority: string; due_at: string; contact: Contact | null };
@@ -67,6 +68,7 @@ export default function AgendaClient() {
   const [formError, setFormError] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
   const [fullScreen, setFullScreen] = useState(false);
+  const [show3D, setShow3D] = useState(search.get("view") === "3d");
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [now, setNow] = useState(() => new Date());
   const range = useMemo(() => calendarRange(cursor, view), [cursor, view]);
@@ -136,10 +138,12 @@ export default function AgendaClient() {
 
     <section className={`agenda-calendar mt-5 ${fullScreen ? "agenda-calendar--fullscreen" : ""}`}>
       <CalendarToolbar cursor={cursor} view={view} fullScreen={fullScreen} loading={loading} onView={setView} onPrevious={() => changePeriod(-1)} onNext={() => changePeriod(1)} onToday={() => setCursor(new Date())} onFullscreen={() => setFullScreen((value) => !value)} onRefresh={() => void load()} />
+      <div className="px-4 pt-3"><button type="button" className="agenda-control min-h-11 px-4 text-sm" aria-pressed={show3D} onClick={() => setShow3D((value) => !value)}>{show3D ? "Voltar à grade" : "Abrir visão 3D"}</button></div>
       <div className={`agenda-calendar-body ${fullScreen ? "flex-1 min-h-0" : ""}`}>
-        {view === "day" ? <DayView day={cursor} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} /> : null}
-        {view === "week" ? <WeekView days={periodDays} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} onOpenDay={openDay} /> : null}
-        {view === "month" ? <MonthView cursor={cursor} days={periodDays} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} onOpenDay={openDay} /> : null}
+        {show3D ? <Agenda3D<Task> tasks={activeTasks} now={now} onSelect={setSelectedTask} /> : null}
+        {!show3D && view === "day" ? <DayView day={cursor} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} /> : null}
+        {!show3D && view === "week" ? <WeekView days={periodDays} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} onOpenDay={openDay} /> : null}
+        {!show3D && view === "month" ? <MonthView cursor={cursor} days={periodDays} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} onOpenDay={openDay} /> : null}
       </div>
     </section>
 
