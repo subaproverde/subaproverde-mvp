@@ -11,3 +11,8 @@ export function pulseFor(at: number, now: number, status: string) {
   const tag = delta < 1 ? "Agora" : delta < 60 ? "em "+Math.ceil(delta)+" min" : delta <= 120 ? "em "+Math.ceil(delta/60)+" h" : "Agendado";
   return { hue: Math.round(168*(1-phase)), power: .25+.75*phase, depth: Math.round(14+40*phase), tag };
 }
+
+export function splitAgenda<T extends { status:string; due_at:string }>(items: T[]) {
+  const sorted = items.filter(item => item.status !== "cancelled" && Number.isFinite(Date.parse(item.due_at))).sort((a,b) => Date.parse(a.due_at)-Date.parse(b.due_at));
+  return { upcoming: sorted.filter(item => item.status !== "done"), completed: sorted.filter(item => item.status === "done").reverse() };
+}
