@@ -10,6 +10,7 @@ type Item = { id: string; title: string; due_at: string; status: string; contact
 type Props<T> = { tasks: T[]; now: Date; onSelect: (task: T) => void; onComplete: (id: string) => Promise<void>; onCommitted: (id: string) => void };
 
 export default function Agenda3D<T extends Item>({ tasks, now, onSelect, onComplete, onCommitted }: Props<T>) {
+  const scene = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const archiveTitle = useRef<HTMLHeadingElement>(null);
   const autoFocusNext = useRef(false);
@@ -47,6 +48,13 @@ export default function Agenda3D<T extends Item>({ tasks, now, onSelect, onCompl
     el.style.setProperty("--mx", x*100+"%");
     el.style.setProperty("--my", y*100+"%");
   }
+  function moveScene(event: PointerEvent<HTMLDivElement>) {
+    const el=scene.current;
+    if (!el) return;
+    const box=el.getBoundingClientRect();
+    el.style.setProperty("--scene-x",((event.clientX-box.left)/box.width-.5)*65+"px");
+    el.style.setProperty("--scene-y",((event.clientY-box.top)/box.height-.5)*35+"px");
+  }
   function reset(event: PointerEvent<HTMLElement>) {
     for (const prop of ["--rx","--ry","--mx","--my"]) event.currentTarget.style.removeProperty(prop);
   }
@@ -76,12 +84,15 @@ export default function Agenda3D<T extends Item>({ tasks, now, onSelect, onCompl
     const date = new Date(task.due_at);
     const pulse = pulseFor(date.getTime(), now.getTime(), task.status);
     const caption = task.contact?.name || task.contact?.company_name || "Operação interna";
+    const minutes = Math.ceil((date.getTime()-now.getTime())/60_000);
+    const timing = archived ? "No histórico" : minutes>0 ? (minutes>=60 ? Math.floor(minutes/60)+"h " : "")+minutes%60+" min restantes" : minutes<0 ? Math.abs(minutes)+" min de atraso" : "Neste minuto";
     return <article key={task.id} data-next={!archived && nextId === task.id} data-motion={leaving === task.id ? "flight" : archived && landed === task.id ? "landed" : !archived && landed && nextId === task.id ? "arrival" : undefined}
       className={styles.card} style={{"--hue":pulse.hue,"--power":pulse.power,"--lift":pulse.depth+"px"} as CSSProperties} onPointerMove={move} onPointerLeave={reset}>
       <div className={styles.surface}>
         <button type="button" className={styles.open} onClick={() => onSelect(task)}>
           <span className={styles.dateline}>{localDate(date)}<span>{pulse.tag}</span></span>
           <span className={styles.hour}>{clock(date)}</span><strong>{task.title}</strong><small>{caption}</small>
+          <span className={styles.cardSignal}>{timing} <span>↗ Detalhes</span></span>
           <span className={styles.track} aria-hidden="true"><span /></span>
         </button>
         {!archived && <button type="button" className={styles.finish} disabled={saving !== null} onClick={() => void finish(task)} aria-label={"Concluir " + task.title}><Check size={17}/> {saving === task.id ? "Concluindo…" : "Concluir"}</button>}
@@ -95,10 +106,10 @@ export default function Agenda3D<T extends Item>({ tasks, now, onSelect, onCompl
       <button className={styles.jump} type="button" disabled={!next} onClick={focusNext}><Clock3 size={16}/> Ir ao próximo</button>
     </header>
     <MissionRadar<T> items={upcoming} nextId={nextId} now={now} onOpen={onSelect} />
-    <div className={styles.scene}>
+    <div className={styles.scene} ref={scene} onPointerMove={moveScene} onPointerLeave={e=>{e.currentTarget.style.removeProperty("--scene-x");e.currentTarget.style.removeProperty("--scene-y");}}>
       <div className={styles.floor} aria-hidden="true" />
       <div className={styles.horizon} aria-hidden="true" />
-      <div className={styles.now}><span/> AGORA · {clock(now)}</div>
+      <div className={styles.now}><span/> AGORA · <time suppressHydrationWarning>{clock(now)}</time> <strong className={styles.sceneSummary}>{upcoming.length ? upcoming.length+" em aberto" : "Sem compromissos em aberto"}</strong></div>
       {upcoming.length ? <div ref={rail} className={styles.rail} tabIndex={0} role="region" aria-label="Compromissos abertos. Deslize para navegar">
         {upcoming.map(task => card(task,false))}
       </div> : <div className={styles.empty}><Box size={34}/><strong>Nenhum compromisso em aberto</strong><span>Use a barra acima para navegar ou criar um compromisso.</span></div>}

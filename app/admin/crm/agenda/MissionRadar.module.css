@@ -38,3 +38,9 @@
 @media(max-width:730px){.portal{min-height:306px}.orbitNodes{width:min(96%,300px)}}
 @media(max-width:440px){.node{min-height:42px;padding:0 6px}.portal{min-height:276px}.orbitNodes{width:min(100%,248px)}}
 @media(prefers-reduced-motion:reduce){.portal::before,.orbitNodes line[data-focused=true]{animation:none}.orbitNodes,.node{transition:none}}
+
+.orbitNodes{--wobble:0deg;transform:translate(-50%,-50%) rotate(calc(var(--drag) + var(--approach,0deg) + var(--wobble)));transition:transform .7s ease}.node{transform:translate(-50%,-50%) rotate(calc(-1 * (var(--drag) + var(--approach,0deg) + var(--wobble))));transition:transform .7s ease,top .35s,left .35s,background .2s}.portal:active .orbitNodes,.portal:active .node{transition:none}
+@property --wobble{syntax:"<angle>";initial-value:0deg;inherits:true}.orbitNodes[data-following=true]{animation:orbitalDrift 12s ease-in-out infinite}@keyframes orbitalDrift{0%,100%{--wobble:0deg}50%{--wobble:-10deg}}
+@media(prefers-reduced-motion:reduce){.orbitNodes[data-following=true]{animation:none;transform:translate(-50%,-50%);transition:none}.node{transform:translate(-50%,-50%);transition:none}}
+
+@media(hover:hover){.portal:hover .orbitNodes{animation-play-state:paused}}
