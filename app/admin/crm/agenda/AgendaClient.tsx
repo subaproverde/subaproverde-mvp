@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { Ban, BellRing, CalendarCheck2, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Columns3, Expand, LayoutGrid, List, Minimize2, Pencil, Plus, RefreshCw, RotateCcw, UserRound, X } from "lucide-react";
 import { authFetch } from "@/lib/authFetch";
 import CrmSectionNav from "../components/CrmSectionNav";
@@ -73,6 +74,7 @@ export default function AgendaClient() {
   const [formError, setFormError] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
   const [fullScreen, setFullScreen] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [show3D, setShow3D] = useState(search.get("view") !== "grid");
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -121,10 +123,26 @@ export default function AgendaClient() {
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 5_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
-    const previous = document.body.style.overflow; if (fullScreen) document.body.style.overflow = "hidden";
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setFullScreen(false); };
-    window.addEventListener("keydown", close); return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", close); };
+    if (!fullScreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const stop = () => setFullScreen(false);
+    const keyboard = (event: KeyboardEvent) => { if (event.key === "Escape") { if (document.fullscreenElement === pageRef.current) void document.exitFullscreen?.().catch(() => {}); stop(); } };
+    const changed = () => { if (!document.fullscreenElement) stop(); };
+    document.addEventListener("fullscreenchange", changed);
+    window.addEventListener("keydown", keyboard);
+    return () => { document.body.style.overflow = previous; document.removeEventListener("fullscreenchange", changed); window.removeEventListener("keydown", keyboard); };
   }, [fullScreen]);
+  function toggleFullScreen() {
+    const panel = pageRef.current;
+    if (fullScreen) {
+      if (document.fullscreenElement === panel) void document.exitFullscreen?.().catch(() => {});
+      setFullScreen(false);
+      return;
+    }
+    setFullScreen(true);
+    if (panel?.requestFullscreen) void panel.requestFullscreen().catch(() => {});
+  }
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setFormError(""); setSavedMessage(""); const form = new FormData(event.currentTarget);
@@ -163,19 +181,20 @@ export default function AgendaClient() {
   const overdueCount = activeTasks.filter((task) => task.status !== "done" && new Date(task.due_at).getTime() < now.getTime()).length;
   const nextCount = activeTasks.filter((task) => { const diff = new Date(task.due_at).getTime() - now.getTime(); return task.status !== "done" && diff >= 0 && diff <= 7_200_000; }).length;
 
-  return <div className={show3D ? "crm-agenda " + radar.page : "crm-agenda"}>
+  return <div ref={pageRef} className={["crm-agenda",show3D ? radar.page : "",fullScreen ? radar.fullPage : ""].join(" ")}>
     <CrmSectionNav />
     <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className={radar.brand}><Image src="/brand/suba-logo.png" width={702} height={223} alt="Suba Pro Verde" priority /></div>
       <div><div className="text-xs font-semibold uppercase tracking-[0.16em] text-spv-accent-text">Organização visual</div><h1 className="agenda-title mt-1 text-3xl font-semibold tracking-tight">Agenda comercial</h1><p className="agenda-muted mt-2 text-sm">Atendimentos, retornos e tarefas em uma visão que ajuda você a antecipar o dia.</p></div>
-      <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setFormError(""); setEditingTask(null); setShowForm(true); }} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-spv-on-accent shadow-none transition hover:-translate-y-0.5 hover:bg-emerald-300"><Plus className="h-4 w-4" /> Novo compromisso</button><button type="button" onClick={() => void load()} className="agenda-control inline-flex h-11 w-11 items-center justify-center" aria-label="Atualizar agenda"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" onClick={toggleFullScreen} className="agenda-control inline-flex h-11 items-center gap-2 px-4 text-sm font-semibold" aria-pressed={fullScreen}>{fullScreen ? <Minimize2 size={17} /> : <Expand size={17} />}{fullScreen ? "Sair da tela cheia" : "Tela cheia da agenda"}</button><button type="button" onClick={() => { setFormError(""); setEditingTask(null); setShowForm(true); }} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-spv-on-accent shadow-none transition hover:-translate-y-0.5 hover:bg-emerald-300"><Plus className="h-4 w-4" /> Novo compromisso</button><button type="button" onClick={() => void load()} className="agenda-control inline-flex h-11 w-11 items-center justify-center" aria-label="Atualizar agenda"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button></div>
     </header>
     <div className="mt-5 grid gap-3 sm:grid-cols-3"><Stat icon={CalendarDays} label={`Neste ${viewLabels[view].toLowerCase()}`} value={String(activeTasks.length)} detail="compromissos exibidos" /><Stat icon={BellRing} label="Próximas 2 horas" value={String(nextCount)} detail={nextCount ? "merecem sua atenção" : "nenhum compromisso próximo"} accent={nextCount > 0} /><Stat icon={Clock3} label="Atrasados" value={String(overdueCount)} detail={pendingCount ? `${pendingCount} ainda pendentes` : "tudo concluído"} alert={overdueCount > 0} /></div>
     <AttendanceReady<Task> items={attendanceRows} now={now} blocked={showForm || !!selectedTask} onOpen={setSelectedTask} />
     {savedMessage && <p role="status" className="mt-4 rounded-xl border border-spv-line bg-spv-surface px-4 py-3 text-sm text-spv-accent-text">{savedMessage}</p>}
     {error ? <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-sm text-rose-300">{error}</div> : null}
 
-    <section className={`agenda-calendar mt-5 ${fullScreen ? "agenda-calendar--fullscreen" : ""}`}>
-      <CalendarToolbar cursor={cursor} view={view} fullScreen={fullScreen} loading={loading} onView={setView} onPrevious={() => changePeriod(-1)} onNext={() => changePeriod(1)} onToday={() => setCursor(new Date())} onFullscreen={() => setFullScreen((value) => !value)} onRefresh={() => void load()} />
+    <section className={`agenda-calendar mt-5`}>
+      <CalendarToolbar cursor={cursor} view={view} fullScreen={fullScreen} loading={loading} onView={setView} onPrevious={() => changePeriod(-1)} onNext={() => changePeriod(1)} onToday={() => setCursor(new Date())} onFullscreen={toggleFullScreen} onRefresh={() => void load()} />
       <div className="px-4 pt-3"><button type="button" className="agenda-control min-h-11 px-4 text-sm" aria-pressed={show3D} onClick={() => setShow3D((value) => !value)}>{show3D ? "Voltar à grade" : "Abrir visão 3D"}</button></div>
       <div className={`agenda-calendar-body ${fullScreen ? "flex-1 min-h-0" : ""}`}>
         {show3D && !loading && !error ? <TimeConflicts<Task> items={activeTasks} day={cursor} now={now} onOpen={setSelectedTask} onPickDay={setCursor} /> : null}

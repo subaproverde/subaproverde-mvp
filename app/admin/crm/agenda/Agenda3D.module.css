@@ -61,3 +61,19 @@
 @keyframes arrive{from{transform:translateX(24px) scale(.91);opacity:.45}to{transform:none;opacity:1}}
 @media(max-width:560px){.page .scene{min-height:330px}.page .card{width:min(215px,68vw)}.archive{padding:14px 12px}.page .rail{gap:12px}}
 @media(prefers-reduced-motion:reduce){.page .card,.page .card:hover,.page .card:focus-within{transform:none;transition:none}.page .card[data-motion],.page .card[data-motion] .surface{animation:none}}
+.page.fullPage{position:fixed;overflow:auto;height:100dvh}
+.fullPage,.fullPage:fullscreen,.page.fullPage{position:fixed;inset:0;width:100%;height:100dvh;z-index:10000;overflow:auto;overscroll-behavior:contain;border-radius:0;padding:clamp(12px,2vw,32px);background:#0a201b;color:#f2fff9}
+.fullPage:fullscreen::backdrop{background:#071b16}
+.brand{align-self:flex-start;width:clamp(143px,19vw,226px);border:1px solid #d7fff0;border-radius:12px;padding:7px 11px;background:#e9f6ee;box-shadow:0 5px 20px #001b19aa}
+.brand img{width:100%;height:auto;display:block}
+.page{background:radial-gradient(ellipse at 90% 0%,#2c5343,transparent 58%),linear-gradient(145deg,#102d26,#0a1d18 75%);isolation:isolate;position:relative}
+.page::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 25% 34%,#43e4b628,transparent 60%),radial-gradient(ellipse at 75% 55%,#2fbbe525,transparent 65%);background-size:145% 145%;animation:ambientSweep 15s ease-in-out infinite alternate;opacity:.85}
+.page :global(.agenda-muted),.page :global(.agenda-subtle),.page :global(.text-spv-muted){color:#d2e9e1}
+.page :global(.agenda-control):not(:disabled){color:#f4fff9;border-color:#73b5a0}
+.page .control,.page .hud p,.page .footer span,.page .card small,.page .archive p,.page .notice {color:#d4eee5}
+.page .surface{background:linear-gradient(148deg,hsl(var(--hue) 42% 22%),#142823 74%)}
+.page .scene{background:radial-gradient(ellipse at 49% 18%,#266c5c,#101e24 69%)}
+.page .scene::after{content:"";pointer-events:none;z-index:-1;position:absolute;inset:0;background:linear-gradient(117deg,transparent 18%,#a3ffe30a 33%,#9ffff51d 43%,transparent 58%);transform:translateX(-60%);animation:sceneScan 8s ease-in-out infinite alternate}
+@keyframes ambientSweep{from{background-position:0 0,90% 80%}to{background-position:65% 20%,5% 0}}@keyframes sceneScan{to{transform:translateX(65%)}}
+@media(max-width:650px){.fullPage,.fullPage:fullscreen,.page.fullPage{padding:10px}.brand{width:146px}}
+@media(prefers-reduced-motion:reduce){.page::before,.page .scene::after{animation:none}}
