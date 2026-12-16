@@ -100,3 +100,15 @@
 .board[data-theme=hud] .lane::before{opacity:1}
 .board[data-theme=hud] .sphere::before{inset:-39%;box-shadow:0 0 24px color-mix(in srgb,var(--rim) 55%,transparent)}
 .board[data-theme=hud] .sphere::after{inset:-46%;opacity:1;--hud:1}
+
+/* Explicit opt-in is scoped to this panel and overrides the site-wide reduced-motion reset. */
+@media (prefers-reduced-motion: reduce) {
+  .board[data-motion="on"] .scene::before { animation: galaxy 19s ease-in-out infinite alternate !important; }
+  .board[data-motion="on"] .scene::after { animation: stars 34s linear infinite !important; }
+  .board[data-motion="on"] .floor { animation: floors 3.2s linear infinite !important; }
+  .board[data-motion="on"] .sphere { animation: drift var(--time,6s) ease-in-out var(--phase,0s) infinite !important; }
+  .board[data-motion="on"] .sphere::after { animation: orbit 10s linear infinite !important; }
+}
+@media (hover:hover) and (pointer:fine) {
+  .board[data-motion="on"] .balloon:hover .sphere {animation-play-state:paused !important;}
+}
