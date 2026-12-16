@@ -21,6 +21,7 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      { source: "/admin/crm/agenda/ideias", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }] },
     ];
   },
 };
