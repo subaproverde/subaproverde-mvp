@@ -8,6 +8,9 @@ import { authFetch } from "@/lib/authFetch";
 import CrmSectionNav from "../components/CrmSectionNav";
 import Agenda3D from "./Agenda3D";
 import radar from "./Agenda3D.module.css";
+import AttendanceReady from "./AttendanceReady";
+import TimeConflicts from "./TimeConflicts";
+import { dayKey, dayStart } from "./agenda-extras-model";
 
 type Contact = { id: string; name: string; company_name: string; phone: string };
 type Task = { id: string; contact_id: string | null; title: string; description: string; task_type: string; status: string; priority: string; due_at: string; contact: Contact | null };
@@ -61,6 +64,7 @@ export default function AgendaClient() {
   const [view, setView] = useState<CalendarView>("week");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [liveAttendance, setLiveAttendance] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(Boolean(initialContactId) || search.get("new") === "1");
@@ -91,7 +95,31 @@ export default function AgendaClient() {
     const target = tasks.find((task) => task.id === deepTaskId);
     if (target) { openedDeepTask.current = deepTaskId; setSelectedTask(target); }
   }, [deepTaskId, tasks]);
-  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    let stopped = false;
+    async function refreshToday() {
+      if (document.visibilityState === "hidden" || stopped) return;
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      const start = dayStart(dayKey(new Date()));
+      const query = new URLSearchParams({ start: new Date(start - 300_000).toISOString(), end: new Date(start + 86_400_000 + 900_000).toISOString() });
+      try {
+        const response = await authFetch("/api/admin/crm/agenda?" + query, { signal: request.signal, cache: "no-store" });
+        if (response.ok) {
+          const data = await response.json();
+          if (!stopped && !request.signal.aborted) setLiveAttendance(Array.isArray(data.tasks) ? data.tasks : []);
+        }
+      } catch {}
+    }
+    void refreshToday();
+    const timer = window.setInterval(() => void refreshToday(), 55_000);
+    const wake = () => { setNow(new Date()); void refreshToday(); };
+    document.addEventListener("visibilitychange", wake);
+    return () => { stopped = true; controller?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", wake); };
+  }, []);
+  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 5_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
     const previous = document.body.style.overflow; if (fullScreen) document.body.style.overflow = "hidden";
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setFullScreen(false); };
@@ -129,6 +157,7 @@ export default function AgendaClient() {
   function changePeriod(direction: number) { setCursor((current) => view === "month" ? addMonths(current, direction) : addDays(current, direction * (view === "week" ? 7 : 1))); }
   function openDay(day: Date) { setCursor(day); setView("day"); }
 
+  const attendanceRows = Array.from(new Map([...liveAttendance, ...tasks].map((task) => [task.id, task])).values());
   const activeTasks = tasks.filter((task) => task.status !== "cancelled");
   const pendingCount = activeTasks.filter((task) => task.status !== "done").length;
   const overdueCount = activeTasks.filter((task) => task.status !== "done" && new Date(task.due_at).getTime() < now.getTime()).length;
@@ -141,6 +170,7 @@ export default function AgendaClient() {
       <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setFormError(""); setEditingTask(null); setShowForm(true); }} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-spv-on-accent shadow-none transition hover:-translate-y-0.5 hover:bg-emerald-300"><Plus className="h-4 w-4" /> Novo compromisso</button><button type="button" onClick={() => void load()} className="agenda-control inline-flex h-11 w-11 items-center justify-center" aria-label="Atualizar agenda"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button></div>
     </header>
     <div className="mt-5 grid gap-3 sm:grid-cols-3"><Stat icon={CalendarDays} label={`Neste ${viewLabels[view].toLowerCase()}`} value={String(activeTasks.length)} detail="compromissos exibidos" /><Stat icon={BellRing} label="Próximas 2 horas" value={String(nextCount)} detail={nextCount ? "merecem sua atenção" : "nenhum compromisso próximo"} accent={nextCount > 0} /><Stat icon={Clock3} label="Atrasados" value={String(overdueCount)} detail={pendingCount ? `${pendingCount} ainda pendentes` : "tudo concluído"} alert={overdueCount > 0} /></div>
+    <AttendanceReady<Task> items={attendanceRows} now={now} blocked={showForm || !!selectedTask} onOpen={setSelectedTask} />
     {savedMessage && <p role="status" className="mt-4 rounded-xl border border-spv-line bg-spv-surface px-4 py-3 text-sm text-spv-accent-text">{savedMessage}</p>}
     {error ? <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-sm text-rose-300">{error}</div> : null}
 
@@ -148,6 +178,7 @@ export default function AgendaClient() {
       <CalendarToolbar cursor={cursor} view={view} fullScreen={fullScreen} loading={loading} onView={setView} onPrevious={() => changePeriod(-1)} onNext={() => changePeriod(1)} onToday={() => setCursor(new Date())} onFullscreen={() => setFullScreen((value) => !value)} onRefresh={() => void load()} />
       <div className="px-4 pt-3"><button type="button" className="agenda-control min-h-11 px-4 text-sm" aria-pressed={show3D} onClick={() => setShow3D((value) => !value)}>{show3D ? "Voltar à grade" : "Abrir visão 3D"}</button></div>
       <div className={`agenda-calendar-body ${fullScreen ? "flex-1 min-h-0" : ""}`}>
+        {show3D && !loading && !error ? <TimeConflicts<Task> items={activeTasks} day={cursor} now={now} onOpen={setSelectedTask} onPickDay={setCursor} /> : null}
         {show3D ? <Agenda3D<Task> tasks={activeTasks} now={now} onSelect={setSelectedTask} onComplete={saveRadarCompletion} onCommitted={applyRadarCompletion} /> : null}
         {!show3D && view === "day" ? <DayView day={cursor} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} /> : null}
         {!show3D && view === "week" ? <WeekView days={periodDays} tasks={activeTasks} now={now} onDone={markDone} onSelect={setSelectedTask} onOpenDay={openDay} /> : null}
