@@ -64,6 +64,7 @@ async function organize(notes:Note[],key:string):Promise<Organized> {
   catch(error) {
     const diagnostic=error instanceof Error?error.message:"unknown";
     console.warn("[spv-ideas] model attempt", /^upstream_[a-z0-9_]+$/i.test(diagnostic)?diagnostic:"invalid_or_timeout");
+    if(/^upstream_401_expired_secret_key$/.test(diagnostic))throw new Error("key_expired");
     if(/^upstream_(401|403|429)_/.test(diagnostic))throw new Error("provider_unavailable");
     try {return await runModel(notes,key,primary==="gpt-4.1-mini"?"gpt-5.6-terra":"gpt-4.1-mini",true);}
     catch(second) {
@@ -81,7 +82,7 @@ export async function POST(req:Request) {
   if(lane!=="personal"&&lane!=="suba")return respond({error:"Escolha Pessoal ou Suba Pro Verde."},400);
   const {workspace}=await getCrmWorkspace();
   if(!workspace)return respond({error:"Espaço indisponível."},503);
-  const key=process.env.OPENAI_API_KEY?.trim();
+  const key=process.env.SPV_IDEAS_OPENAI_API_KEY?.trim()||process.env.OPENAI_API_KEY?.trim();
   if(!key)return respond({error:"A IA ainda não está configurada. Suas anotações continuam disponíveis."},503);
   const result=await supabaseApiAdmin.from("crm_idea_balloons").select("id,body")
     .eq("workspace_id",workspace.id).eq("author_id",auth.user.id).eq("lane",lane)
@@ -93,5 +94,9 @@ export async function POST(req:Request) {
   let job=memo.get(hash);
   if(!job){if(memo.size>=48)memo.delete(memo.keys().next().value!);job=organize(notes,key);memo.set(hash,job);}
   try{return respond(await job);}
-  catch {if(memo.get(hash)===job)memo.delete(hash);return respond({error:"A IA não conseguiu organizar agora. O texto original está preservado."},502);}
+  catch(error) {
+    if(memo.get(hash)===job)memo.delete(hash);
+    const expired=error instanceof Error&&error.message==="key_expired";
+    return respond({error:expired?"A chave da IA expirou. Suas anotações originais estão preservadas.":"A IA não conseguiu organizar agora. O texto original está preservado."},expired?503:502);
+  }
 }
