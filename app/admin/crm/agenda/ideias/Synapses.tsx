@@ -1,33 +1,20 @@
 "use client";
-import {useState} from "react";
-import type {CSSProperties} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
+import type {PointerEvent} from "react";
 import type {Lane} from "./idea-command";
 import s from "./board.module.css";
 
-export type Idea={id:string;lane:Lane;body:string};
+export type Idea={id:string;lane:Lane;body:string;created_at?:string};
 export type Card={id:string;title:string;summary:string;steps:string[]};
 export type MapData={cards:Card[];links:{from:string;to:string;why:string}[]};
 export function shortTitle(body:string){
   const first=body.trim().split(/\n/)[0] || "Sem título";
   return first.length<=56?first:first.slice(0,56).replace(/\s+\S*$/,"")+"…";
 }
-function layout(ideas:Idea[], links:MapData["links"]){
-  const byId=new Map(ideas.map(i=>[i.id,i]));
-  const seen=new Set<string>(), sorted:Idea[]=[];
-  const visit=(id:string)=>{
-    const item=byId.get(id);
-    if(!item||seen.has(id))return;
-    seen.add(id);sorted.push(item);
-    for(const l of links){ if(l.from===id)visit(l.to); else if(l.to===id)visit(l.from); }
-  };
-  ideas.forEach(i=>visit(i.id));
-  return sorted;
-}
-
-function Neuron({id}:{id:string}){
+function Neuron({id,heart=false}:{id:string;heart?:boolean}){
   const seed=Array.from(id).reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0),17)>>>0;
   const rnd=(n:number)=>((Math.imul(seed^(n+1),2654435761)>>>0)%997)/997;
-  const count=6+Math.floor(rnd(0)*3);
+  const count=heart?12:6+Math.floor(rnd(0)*3);
   const point=(r:number,a:number)=>[Math.cos(a)*r,Math.sin(a)*r].map(x=>x.toFixed(1)).join(" ");
   const branches=Array.from({length:count},(_,i)=>{
     const angle=(i/count)*Math.PI*2+rnd(i*9+1)*.43;
@@ -54,41 +41,141 @@ function Neuron({id}:{id:string}){
   </svg>;
 }
 
-export default function Synapses({items,map,select}:{items:Idea[];map?:MapData;select:(idea:Idea)=>void}){
+type Point={x:number;y:number;z:number};
+const origin:Point={x:0,y:0,z:0};
+const tau=Math.PI*2;
+function mix(a:Point,b:Point,t:number):Point{return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};}
+function project(p:Point,yaw:number,pitch:number,w:number,h:number,zoom:number){
+  const x=p.x*Math.cos(yaw)+p.z*Math.sin(yaw);
+  const z=p.z*Math.cos(yaw)-p.x*Math.sin(yaw);
+  const y=p.y*Math.cos(pitch)-z*Math.sin(pitch);
+  const depth=p.y*Math.sin(pitch)+z*Math.cos(pitch);
+  const perspective=3.9/(3.9-depth);
+  return {x:w/2+x*w*.35*perspective*zoom,y:h/2+y*h*.31*perspective*zoom,z:depth,scale:perspective};
+}
+const weave=Array.from({length:28},(_,i)=>{
+  const y=1-(i+.5)/14,a=i*2.399963,r=Math.sqrt(1-y*y)*(.63+(i%5)*.083);
+  return {x:Math.cos(a)*r,y:y*.77,z:Math.sin(a)*r};
+});
+const neighbors=weave.flatMap((a,i)=>weave.slice(i+1).map((b,k)=>({a,b,key:i+":"+(i+k+1),distance:Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)}))
+  .filter(x=>x.distance<.51).sort((a,b)=>a.distance-b.distance).slice(0,3));
+const start={yaw:.24,pitch:-.19,zoom:1};
+export default function Synapses({items,maps,select,moving,open}:{items:Idea[];maps:(MapData|undefined)[];select:(idea:Idea)=>void;moving:boolean;open:boolean}){
   const [active,setActive]=useState<string|null>(null);
-  const links=map?.links??[],cards=new Map(map?.cards.map(c=>[c.id,c]));
-  const sorted=layout(items,links);
-  const rows=Math.ceil(sorted.length/3);
-  const points=new Map(sorted.map((i,index)=>{
-    const row=Math.floor(index/3),slot=index%3,count=Math.min(3,sorted.length-row*3);
-    const x=count===1?50:count===2?[25,75][slot]:[18,50,82][slot];
-    const y=row*138+52+(index%3===1?22:index%3===2?-10:0);
-    return [i.id,{x,y}] as const;
-  }));
-  return <div className={s.network} style={{height:Math.max(145,rows*138+42)}}>
-    <svg className={s.wires} aria-hidden="true" viewBox={`0 0 100 ${Math.max(145,rows*138+42)}`} preserveAspectRatio="none">
-    {links.map(l=>{
-      const a=points.get(l.from),b=points.get(l.to);if(!a||!b)return null;
-      const selected=active===l.from||active===l.to;
-      const dx=b.x-a.x,dy=b.y-a.y,bend=dx===0?14:Math.sign(dx)*4;
-      const cx=(a.x+b.x)/2+bend,cy=(a.y+b.y)/2;
-      const d=`M ${a.x},${a.y} C ${a.x+dx*.18+bend},${a.y-31} ${cx-bend*.3},${cy+19} ${cx},${cy} S ${b.x-dx*.16+bend},${b.y+28} ${b.x},${b.y}`;
-      return <g data-highlight={selected} key={l.from+":"+l.to}><path d={d} vectorEffect="non-scaling-stroke"/><path d={d} pathLength="100" vectorEffect="non-scaling-stroke"/></g>;
-    })}
-    </svg>
-    {sorted.map((i,index)=>{
-      const pos=points.get(i.id)!;
-      const card=cards.get(i.id);
-      const title=card?.title??shortTitle(i.body);
-      const related=links.filter(l=>l.from===i.id||l.to===i.id).length;
-      const size=related?Math.min(142,109+related*8):[98,112,105][index%3];
-      return <button key={i.id} className={s.neuron} style={{left:pos.x+"%",top:pos.y,"--size":size+"px","--phase":(-index*.73)+"s"} as CSSProperties}
-        aria-label={title+(related?`, ${related} ${related===1?"conexão":"conexões"}`:"")}
-        onMouseEnter={()=>setActive(i.id)} onMouseLeave={()=>setActive(null)} onFocus={()=>setActive(i.id)} onBlur={()=>setActive(null)}
-        onClick={()=>select(i)} type="button">
-          <Neuron id={i.id}/><span className={s.nodeTitle}>{title}</span>
-          <span aria-hidden="true" className={s.nodePreview}>{card?.summary??shortTitle(i.body)}</span>
+  const [camera,setCamera]=useState(start);
+  const [spin,setSpin]=useState(0);
+  const [{w,h},setSize]=useState({w:800,h:570});
+  const [isDragging,setDragging]=useState(false);
+  const [expanded,setExpanded]=useState(false);
+  const field=useRef<HTMLDivElement>(null);
+  const drag=useRef<{id:number;x:number;y:number;base:typeof start;dragged:boolean}|null>(null);
+  const ghost=useRef(0);
+  useEffect(()=>{
+    const el=field.current;if(!el)return;
+    const observer=new ResizeObserver(([entry])=>{const {width,height}=entry.contentRect;if(width&&height)setSize({w:width,h:height});});
+    observer.observe(el);return ()=>observer.disconnect();
+  },[items.length>0]);
+  useEffect(()=>{
+    if(!moving||open||active||isDragging||!items.length||items.length>65||expanded)return;
+    let frame=0,prior=0,last=0;
+    const tick=(time:number)=>{if(!prior)prior=time;if(time-last>=32){const dt=Math.min(110,time-prior);setSpin(a=>(a+dt*.00009)%tau);prior=time;last=time;}frame=requestAnimationFrame(tick);};
+    frame=requestAnimationFrame(tick);return ()=>cancelAnimationFrame(frame);
+  },[moving,open,active,isDragging,items.length,expanded]);
+  const cards=new Map(maps.flatMap(x=>x?.cards??[]).map(c=>[c.id,c]));
+  const links=maps.flatMap(x=>x?.links??[]);
+  const list=useMemo(()=>[...items].sort((a,b)=>a.created_at===b.created_at?a.id.localeCompare(b.id):(b.created_at??"").localeCompare(a.created_at??"")), [items]);
+  const points=useMemo(()=>new Map(list.map((i,k)=>{
+    const t=k/list.length,a=-Math.PI*.87+t*tau;
+    const layer=k%2?.85:1;
+    const p={x:Math.cos(a)*layer,y:Math.sin(a)*(.83+k%3*.09),z:Math.cos(k*1.97+.3)*(.53+k%3*.16)};
+    return [i.id,p];
+  })),[list]);
+  const P=(p:Point)=>project(p,camera.yaw+spin,camera.pitch,w,h,camera.zoom);
+  const hub=P(origin);
+  const xy=(p:Point)=>{const v=P(p);return `${v.x.toFixed(1)},${v.y.toFixed(1)}`;};
+  const curve=(a:Point,b:Point,key:number,strength=.20)=>{
+    const u=mix(a,b,.31),v=mix(a,b,.72),s=key%2?1:-1;
+    return `M ${xy(a)} C ${xy({x:u.x-b.y*strength*s,y:u.y+b.x*strength*s,z:u.z+.23*s})} ${xy({x:v.x+b.y*.13*s,y:v.y-b.x*.17*s,z:v.z-.20*s})} ${xy(b)}`;
+  };
+  function down(e:PointerEvent<HTMLDivElement>){if(e.button!==0||drag.current)return;drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:camera,dragged:false};}
+  function move(e:PointerEvent<HTMLDivElement>){
+    const d=drag.current;if(!d||d.id!==e.pointerId)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.dragged&&Math.hypot(dx,dy)<7)return;
+    if(!d.dragged){d.dragged=true;e.currentTarget.setPointerCapture(e.pointerId);setDragging(true);setActive(null);}
+    setCamera({...d.base,yaw:d.base.yaw+dx*.009,pitch:Math.max(-1.28,Math.min(1.28,d.base.pitch+dy*.008))});
+  }
+  function up(e:PointerEvent<HTMLDivElement>){
+    const d=drag.current;if(!d||d.id!==e.pointerId)return;
+    drag.current=null;
+    if(d.dragged){ghost.current=performance.now()+220;setDragging(false);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
+  }
+  const zoomBy=(delta:number)=>setCamera(c=>({...c,zoom:Math.min(1.5,Math.max(.69,c.zoom+delta))}));
+  const reset=()=>{setSpin(0);setCamera(start);};
+  if(!items.length)return null;
+  return <section className={s.orbital} data-expanded={expanded} aria-label="Rede 3D de ideias">
+    <header className={s.orbitalHeader}>
+      <div><b>Rede de ideias</b><small>Arraste pra girar. Toque numa ideia pra abrir.</small></div>
+      <div className={s.orbitControls}>
+        <button type="button" onClick={()=>zoomBy(-.12)} aria-label="Afastar rede">−</button>
+        <button type="button" onClick={()=>zoomBy(.12)} aria-label="Aproximar rede">+</button>
+        <button type="button" onClick={reset}>Recentralizar</button>
+        <button type="button" onClick={()=>setExpanded(x=>!x)}>{expanded?"Sair da tela cheia":"Tela cheia"}</button>
+      </div>
+    </header>
+    <div className={s.orbitField} ref={field} tabIndex={0} aria-label="Cena 3D. Use as setas para girar"
+      data-dragging={isDragging} data-camera={`${camera.yaw.toFixed(3)},${camera.pitch.toFixed(3)},${camera.zoom.toFixed(2)}`}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+      onPointerLeave={e=>{if(!drag.current?.dragged)up(e);}}
+      onKeyDown={e=>{
+        if(e.key==="Escape"&&expanded){setExpanded(false);return;}
+        if(e.target!==e.currentTarget)return;
+        const axis:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]};
+        const a=axis[e.key];if(!a)return;e.preventDefault();setCamera(c=>({...c,yaw:c.yaw+a[0],pitch:Math.max(-1.28,Math.min(1.28,c.pitch+a[1]))}));
+      }}>
+      <svg className={s.orbitalLines} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+        <defs>
+          <linearGradient id="orbitFiberGradient"><stop stopColor="#7fe43d"/><stop offset=".47" stopColor="#77a76f"/><stop offset="1" stopColor="#a9ffed"/></linearGradient>
+        </defs>
+        <g className={s.orbitWeave}>
+          {neighbors.map(({a,b,key,distance},k)=><path key={key} d={curve(a,b,k,.07)} opacity={Math.max(.12,.68-distance)}/>)}
+          {weave.map((p,k)=>{const q=P(p);return <circle key={k} cx={q.x} cy={q.y} r={.65*q.scale} opacity={Math.max(.23,.57+q.z*.37)}/>;})}
+        </g>
+        {list.map((item,k)=>{
+          const p=points.get(item.id)!;
+          const q=P(p),main=curve(origin,p,k);
+          const fork=mix(origin,p,.54);
+          const twig1={x:fork.x-p.y*.32,y:fork.y+p.x*.32,z:fork.z+.35};
+          const twig2={x:twig1.x-p.y*.14,y:twig1.y+p.x*.10,z:twig1.z-.29};
+          return <g key={item.id} className={s.orbitTract} data-lane={item.lane} data-active={active===item.id} style={{opacity:active===item.id?1:Math.max(.37,.72+q.z*.24)}}>
+            <path className={s.orbitMainFiber} d={main}/>
+            <path className={s.orbitTwig} d={curve(fork,twig1,k+1,.09)}/>
+            <path className={s.orbitTwig} d={curve(mix(fork,twig1,.62),twig2,k+2,.06)}/>
+            <path className={s.orbitPulse} d={main} pathLength="100" style={{animationDelay:`${-k*.9}s`}}/>
+          </g>;
+        })}
+        {links.map((l,k)=>{
+          const a=points.get(l.from),b=points.get(l.to);if(!a||!b)return null;
+          const d=curve(a,b,k,.36);
+          return <g className={s.orbitSemantic} data-active={active===l.from||active===l.to} key={l.from+":"+l.to}><path d={d}/><path className={s.orbitPulse} d={d} pathLength="100" style={{animationDelay:`${-k*.63}s`}}/></g>;
+        })}
+      </svg>
+      <div className={s.orbitHeart} style={{left:hub.x,top:hub.y}}><Neuron heart id="nucleo-suba-ideias"/></div>
+      {list.map((i,k)=>{
+        const p=P(points.get(i.id)!);
+        const card=cards.get(i.id),title=card?.title??shortTitle(i.body);
+        const size=Math.max(65,Math.min(132,w*.19))*p.scale*camera.zoom;
+        const depth=Math.round(20+p.z*8);
+        return <button type="button" key={i.id} data-orbit-note data-lane={i.lane} aria-label={title}
+          className={s.orbitNode} style={{left:`${p.x}px`,top:`${p.y}px`,width:size*.87,height:size*.64,zIndex:active===i.id?45:depth,opacity:active===i.id?1:Math.max(.63,Math.min(1,.88+p.z*.16))}}
+          onPointerEnter={e=>{if(e.pointerType==="mouse"&&!drag.current)setActive(i.id);}}
+          onPointerLeave={()=>setActive(null)} onFocus={()=>setActive(i.id)} onBlur={()=>setActive(null)}
+          onClick={()=>{if(performance.now()>=ghost.current)select(i);}}>
+            <Neuron id={i.id}/>
+            <span className={s.orbitLabel}>{title}</span>
         </button>;
-    })}
-  </div>;
+      })}
+    </div>
+    <footer className={s.orbitLegend}><span><i/>Pessoal</span><span><i/>Suba Pro Verde</span><span><i/>Ligação por assunto</span></footer>
+  </section>;
 }
