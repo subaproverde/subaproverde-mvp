@@ -37,18 +37,19 @@ return <main className={s.board} data-theme="synapse" data-motion={motion}><div 
 {consent&&!listen?<div className={s.notice}>O navegador pode processar a fala no serviço de ditado. A Suba salva só o texto. <button type="button" disabled={busy||liveVoice} onClick={()=>{allow(false);start();}}>Iniciar microfone</button> <button type="button" onClick={()=>allow(false)}>Fechar</button></div>:null}
 {info?<p role="status" className={s.notice}>{info}</p>:null}{error?<p role="alert" className={s.error}>{error}</p>:null}</form>
 <RealtimeIdeas disabled={listen||busy} onRunning={setLiveVoice} onSaved={idea=>{update(old=>[idea,...old.filter(x=>x.id!==idea.id)]);note(idea.lane==="personal"?"Ideia salva no Pessoal.":"Ideia salva na Suba Pro Verde.");}}/>
-<div className={s.lanes}>{lanes.map(([id,label,subtitle])=>{
+<Synapses items={ideas} maps={[personalMap.data,subaMap.data]} select={select} moving={moving} open={!!selected}/>
+{!ideas.length?<p className={s.empty}>{waiting?"Carregando…":"O primeiro balão começa com uma ideia."}</p>:null}
+<div className={s.orbitStatus}>{lanes.map(([id,label])=>{
   const items=ideas.filter(i=>i.lane===id);
   const maps=id==="personal"?personalMap:subaMap;
-  return <section className={s.lane} data-lane={id} key={id} aria-label={label}>
-    <header><h2>{id==="personal"?"◈":"✦"} {label}</h2><small>{subtitle}</small><span className={s.count} aria-label={items.length+" ideias"}>{String(items.length).padStart(2,"0")}</span></header>
-    {items.length?<><div className={s.mapStatus}>
-      {id==="personal"&&!personalAI?<><button type="button" onClick={()=>allowPersonal(true)}>Organizar Pessoal com IA</button><small>Envia as ideias deste espaço à IA para organizar.</small></>:null}
-      {maps.loading?<small role="status">Organizando títulos, tópicos e conexões…</small>:null}
-      {maps.error?<><small role="status">{maps.error}</small><button type="button" onClick={maps.retry}>Tentar novamente</button></>:null}
-      {!maps.loading&&maps.data?<small>{maps.data.links.length?maps.data.links.length+" conexões por assunto":"Nenhuma conexão relevante encontrada."}{items.length>24?" IA aplicada às 24 ideias mais recentes.":""}</small>:null}
-    </div><Synapses items={items} map={maps.data} select={select}/></>:<p className={s.empty}>{waiting?"Carregando…":"O primeiro balão começa com uma ideia."}</p>}
-  </section>;
+  if(!items.length)return null;
+  return <div className={s.mapStatus} key={id}>
+    <strong>{label} · {items.length}</strong>
+    {id==="personal"&&!personalAI?<button type="button" onClick={()=>allowPersonal(true)}>Organizar Pessoal com IA</button>:null}
+    {maps.loading?<small role="status">Organizando ideias…</small>:null}
+    {maps.error?<><small role="status">{maps.error}</small><button type="button" onClick={maps.retry}>Tentar novamente</button></>:null}
+    {!maps.loading&&maps.data?<small>{maps.data.links.length===1?"1 ligação por assunto":maps.data.links.length+" ligações por assunto"}{items.length>24?" · 24 ideias mais recentes analisadas":""}</small>:null}
+  </div>;
 })}</div></div>
 <dialog ref={dialog} aria-label="Ideia completa" className={s.dialog} onClose={()=>select(null)} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>{selected?<article>
 <header><b>{selected.lane==="personal"?"Pessoal":"Suba Pro Verde"}</b><button type="button" autoFocus onClick={()=>dialog.current?.close()} aria-label="Fechar ideia">×</button></header>
