@@ -163,3 +163,28 @@
  .board[data-motion=on] .core{animation:breath 4.5s var(--phase) ease-in-out infinite !important}
  .board[data-motion=on] .wires path+path{animation:signal 4s linear infinite !important}
 }
+
+/* Organic somas and dendrites, with the brand green reserved for business ideas. */
+.board[data-theme=synapse] .scene{background:radial-gradient(ellipse at 57% 52%,#33363055,transparent 58%),linear-gradient(151deg,#27292a,#161819 44%,#070809)}
+.board[data-theme=synapse] .lane[data-lane=suba]{--rim:#daffc2;--glow:#8fd257;--shade:#385b2f}
+.network{background:radial-gradient(ellipse at 53% 42%,color-mix(in srgb,var(--glow) 7%,transparent),transparent 69%)}
+.neuron{height:66px;z-index:1;transition:scale .22s ease}
+.neuron:hover,.neuron:focus-visible{scale:1.08;z-index:3}
+.neuronArt{width:var(--size);height:var(--size);position:absolute;left:50%;top:50%;overflow:visible;transform:translate(-50%,-50%);pointer-events:none;
+  filter:drop-shadow(0 0 7px color-mix(in srgb,var(--glow) 27%,transparent))}
+.dendrite path{fill:none;stroke:var(--rim);stroke-linecap:round;stroke-width:1.04;opacity:.61}
+.dendrite path:first-child{stroke:var(--glow);stroke-width:1.66;opacity:.84}
+.dendrite path:last-child{stroke-width:.58;opacity:.49}
+.soma{fill:var(--glow);stroke:var(--rim);stroke-width:.78;opacity:.94;filter:drop-shadow(0 0 4px var(--glow))}
+.somaLight{fill:#f2ffeb;opacity:.86;animation:soma-pulse 4.8s var(--phase) ease-in-out infinite}
+.neuron:hover .dendrite path,.neuron:focus-visible .dendrite path{opacity:1}
+.nodeTitle{top:54px;z-index:1}
+.nodePreview{z-index:2}
+.wires path{stroke-width:1.45;opacity:.47;filter:drop-shadow(0 0 3px var(--glow))}
+.wires path+path{stroke-width:2.1;stroke-dasharray:9 91;opacity:.86}
+@keyframes soma-pulse{0%,100%{opacity:.62}48%{opacity:1;filter:drop-shadow(0 0 5px var(--rim))}}
+.board[data-motion=off] .somaLight{animation:none}
+@media(prefers-reduced-motion:reduce){
+ .board:not([data-motion=on]) .somaLight{animation:none}
+ .board[data-motion=on] .somaLight{animation:soma-pulse 4.8s var(--phase) ease-in-out infinite !important}
+}
