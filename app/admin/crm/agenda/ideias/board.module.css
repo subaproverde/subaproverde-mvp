@@ -280,3 +280,24 @@
  .board[data-motion=on] .orbitTwigSpark,.board[data-motion=on] .orbitField .branchSpark{animation:branch-pass 2.7s var(--branch-delay,0s) linear infinite !important}
 }
 @media(max-width:600px){.orbitHeart{width:37%;min-width:104px;max-width:152px}}
+
+/* Energy is visible in the foreground; the hub is a translucent silhouette. */
+.orbitHeart{opacity:.17;width:clamp(92px,15%,177px);filter:none;--glow:#768a84;--rim:#a5b7b0}
+.orbitHeart .soma{fill:#51615c;stroke:#899c92;filter:none}
+.orbitHeart .somaLight{opacity:.31;animation:none;filter:none}
+.orbitHeart .neuronArt{filter:none}
+.orbitTract{--signal:#b8ffeb}
+.orbitTract[data-lane=personal]{--signal:#c3e6ff}
+.orbitTwigSpark{stroke-width:1.85;filter:drop-shadow(0 0 2px var(--signal))}
+.orbitField .dendrite .branchSpark{stroke-width:1.75;stroke:#d5ffec}
+.energyStream{--packet:#77efd0;--packet-core:#effffb}
+.energyStream [data-lane=personal]{--packet:#81b9ff;--packet-core:#f1f8ff}
+.energyStream .energyAura{stroke:var(--packet);opacity:.32;stroke-width:6;filter:blur(2px)}
+.energyStream .energyTail{stroke:var(--packet);opacity:.78;stroke-width:1.65}
+.energyDust{fill:var(--packet);opacity:.63}
+.energyHalo{fill:var(--packet);opacity:.38;filter:blur(2px)}
+.energyHead{fill:var(--packet-core);filter:drop-shadow(0 0 4px var(--packet))}
+.energyArrival{position:absolute;left:50%;top:50%;translate:-50% -50%;width:26%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#eafff7 0%,#9cebd4 27%,#9cebd440 53%,transparent 74%);filter:drop-shadow(0 0 6px #7ef3d5)}
+.orbitNode[data-lane=personal] .energyArrival{background:radial-gradient(circle,#edfaff 0%,#a4ceff 27%,#a4ceff45 53%,transparent 74%);filter:drop-shadow(0 0 6px #93baff)}
+@media(max-width:600px){.orbitHeart{width:30%;min-width:83px;max-width:119px}}
