@@ -37,7 +37,7 @@ return <main className={s.board} data-theme="synapse" data-motion={motion}><div 
 {consent&&!listen?<div className={s.notice}>O navegador pode processar a fala no serviço de ditado. A Suba salva só o texto. <button type="button" disabled={busy||liveVoice} onClick={()=>{allow(false);start();}}>Iniciar microfone</button> <button type="button" onClick={()=>allow(false)}>Fechar</button></div>:null}
 {info?<p role="status" className={s.notice}>{info}</p>:null}{error?<p role="alert" className={s.error}>{error}</p>:null}</form>
 <RealtimeIdeas disabled={listen||busy} onRunning={setLiveVoice} onSaved={idea=>{update(old=>[idea,...old.filter(x=>x.id!==idea.id)]);note(idea.lane==="personal"?"Ideia salva no Pessoal.":"Ideia salva na Suba Pro Verde.");}}/>
-<Synapses items={ideas} maps={[personalMap.data,subaMap.data]} select={select} moving={moving} open={!!selected}/>
+<Synapses items={ideas} maps={[personalMap.data,subaMap.data]} select={select} moving={moving} open={!!selected} toggleMotion={toggleMotion}/>
 {!ideas.length?<p className={s.empty}>{waiting?"Carregando…":"O primeiro balão começa com uma ideia."}</p>:null}
 <div className={s.orbitStatus}>{lanes.map(([id,label])=>{
   const items=ideas.filter(i=>i.lane===id);

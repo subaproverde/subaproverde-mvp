@@ -247,3 +247,36 @@
 }
 .orbitWeave path{stroke:#769781;stroke-width:.65;fill:none}
 .orbitWeave circle{fill:#bde6b5;filter:drop-shadow(0 0 2px #a4ee94)}
+
+/* Living filaments: a quieter near-monochrome field and quick light traveling through the branches. */
+.orbitField{background:radial-gradient(ellipse at 50% 48%,#2429293d,transparent 54%),linear-gradient(145deg,#121415,#050607 78%)}
+.orbitHeart{--rim:#dbe5e1;--glow:#8ba99e;width:clamp(115px,19%,235px);filter:drop-shadow(0 0 5px #abc9be37)}
+.orbitHeart .neuronArt,.orbitNode .neuronArt{
+ transform:translate(-50%,-50%) rotate(var(--soma-roll,0deg)) scale(var(--soma-zoom,1));
+}
+.orbitHeart .soma{fill:#a6bcb3;stroke:#c3d4cf;opacity:.74;filter:drop-shadow(0 0 2px #a8c5b9)}
+.orbitHeart .somaLight{fill:#f2f7f5}
+.orbitNode{--rim:#d5e8dc;--glow:#9cbbae}
+.orbitNode[data-lane=personal]{--rim:#d7e5f0;--glow:#8ca9c2}
+.orbitTract{--branch:#94afa4;--signal:#e6f4ed}
+.orbitTract[data-lane=personal]{--branch:#8ba4bc;--signal:#e4f2ff}
+.orbitTract[data-lane=personal] .orbitMainFiber{stroke:#879cac}
+.orbitMainFiber{stroke-width:1.25;opacity:.55;filter:none}
+.orbitTwig{stroke-width:.92;opacity:.62}
+.orbitPulse{stroke-width:2;stroke-dasharray:5 95;animation:arc-pass 2.5s linear infinite;filter:drop-shadow(0 0 3px var(--signal,#e6f4ed))}
+.orbitTwigSpark,.dendrite .branchSpark{stroke:var(--signal,#ecfff6);stroke-width:1.6;stroke-dasharray:14 86;stroke-linecap:round;opacity:0;animation:branch-pass 2.7s linear infinite}
+.orbitField .dendrite{transform-box:view-box;transform-origin:50% 50%;animation:flex-dendrite var(--branch-time,4s) var(--branch-delay,0s) ease-in-out infinite alternate}
+.orbitField .dendrite .branchSpark{stroke-width:1.6;stroke:#edf9f3;animation-delay:var(--branch-delay,0s)}
+.orbitLegend span:first-child i{background:#a9c4da}
+.orbitLegend span:nth-child(2) i{background:#abcabb}
+@keyframes arc-pass{0%{stroke-dashoffset:10;opacity:0}13%,79%{opacity:.92}100%{stroke-dashoffset:-100;opacity:0}}
+@keyframes branch-pass{0%,29%{stroke-dashoffset:17;opacity:0}38%,66%{opacity:.86}78%,100%{stroke-dashoffset:-98;opacity:0}}
+@keyframes flex-dendrite{from{transform:rotate(calc(var(--branch-swing) * -0.45)) scale(.96)}to{transform:rotate(var(--branch-swing)) scale(1.06)}}
+.board[data-motion=off] .orbitField .dendrite,.board[data-motion=off] .orbitTwigSpark,.board[data-motion=off] .orbitField .branchSpark{animation:none}
+@media(prefers-reduced-motion:reduce){
+ .board:not([data-motion=on]) .orbitField .dendrite,.board:not([data-motion=on]) .orbitTwigSpark,.board:not([data-motion=on]) .orbitField .branchSpark{animation:none}
+ .board[data-motion=on] .orbitPulse{animation-name:arc-pass !important}
+ .board[data-motion=on] .orbitField .dendrite{animation:flex-dendrite var(--branch-time,4s) var(--branch-delay,0s) ease-in-out infinite alternate !important}
+ .board[data-motion=on] .orbitTwigSpark,.board[data-motion=on] .orbitField .branchSpark{animation:branch-pass 2.7s var(--branch-delay,0s) linear infinite !important}
+}
+@media(max-width:600px){.orbitHeart{width:37%;min-width:104px;max-width:152px}}
