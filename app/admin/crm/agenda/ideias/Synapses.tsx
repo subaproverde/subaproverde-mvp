@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import type {PointerEvent} from "react";
+import type {CSSProperties,PointerEvent} from "react";
 import type {Lane} from "./idea-command";
 import s from "./board.module.css";
 
@@ -33,8 +33,8 @@ function Neuron({id,heart=false}:{id:string;heart?:boolean}){
     return `${i===0?"M":"L"} ${point(9+rnd(i+91)*4,a)} L ${point(5.8+rnd(i+101)*3.6,a+Math.PI/count)}`;
   }).join(" ")+" Z";
   return <svg className={s.neuronArt} aria-hidden="true" viewBox="-67 -67 134 134">
-    {branches.map((b,i)=><g className={s.dendrite} key={i}>
-      <path d={b.trunk}/><path d={b.split}/><path d={b.filament}/>
+    {branches.map((b,i)=><g className={s.dendrite} key={i} style={{"--branch-delay":`${-i*.49}s`,"--branch-time":`${3.1+i%4*.59}s`,"--branch-swing":`${i%2?7:-8}deg`} as CSSProperties}>
+      <path d={b.trunk}/><path d={b.split}/><path d={b.filament}/><path className={s.branchSpark} d={b.trunk} pathLength="100"/>
     </g>)}
     <path className={s.soma} d={soma}/>
     <path className={s.somaLight} d="M -4 2 Q -6 -1 -2 -4 Q 1 -6 4 -2 Q 6 1 2 4 Q -2 6 -4 2 Z"/>
@@ -60,10 +60,10 @@ const weave=Array.from({length:28},(_,i)=>{
 const neighbors=weave.flatMap((a,i)=>weave.slice(i+1).map((b,k)=>({a,b,key:i+":"+(i+k+1),distance:Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)}))
   .filter(x=>x.distance<.51).sort((a,b)=>a.distance-b.distance).slice(0,3));
 const start={yaw:.24,pitch:-.19,zoom:1};
-export default function Synapses({items,maps,select,moving,open}:{items:Idea[];maps:(MapData|undefined)[];select:(idea:Idea)=>void;moving:boolean;open:boolean}){
+export default function Synapses({items,maps,select,moving,open,toggleMotion}:{items:Idea[];maps:(MapData|undefined)[];select:(idea:Idea)=>void;moving:boolean;open:boolean;toggleMotion:()=>void}){
   const [active,setActive]=useState<string|null>(null);
   const [camera,setCamera]=useState(start);
-  const [spin,setSpin]=useState(0);
+  const [time,setTime]=useState(0);
   const [{w,h},setSize]=useState({w:800,h:570});
   const [isDragging,setDragging]=useState(false);
   const [expanded,setExpanded]=useState(false);
@@ -76,22 +76,30 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
     observer.observe(el);return ()=>observer.disconnect();
   },[items.length>0]);
   useEffect(()=>{
-    if(!moving||open||active||isDragging||!items.length||items.length>65||expanded)return;
+    if(!moving||open||isDragging||!items.length||items.length>65)return;
     let frame=0,prior=0,last=0;
-    const tick=(time:number)=>{if(!prior)prior=time;if(time-last>=32){const dt=Math.min(110,time-prior);setSpin(a=>(a+dt*.00009)%tau);prior=time;last=time;}frame=requestAnimationFrame(tick);};
+    const tick=(time:number)=>{if(!prior)prior=time;if(time-last>=34){const dt=Math.min(100,time-prior);setTime(a=>a+dt*.001);prior=time;last=time;}frame=requestAnimationFrame(tick);};
     frame=requestAnimationFrame(tick);return ()=>cancelAnimationFrame(frame);
-  },[moving,open,active,isDragging,items.length,expanded]);
+  },[moving,open,isDragging,items.length]);
   const cards=new Map(maps.flatMap(x=>x?.cards??[]).map(c=>[c.id,c]));
   const links=maps.flatMap(x=>x?.links??[]);
   const list=useMemo(()=>[...items].sort((a,b)=>a.created_at===b.created_at?a.id.localeCompare(b.id):(b.created_at??"").localeCompare(a.created_at??"")), [items]);
-  const points=useMemo(()=>new Map(list.map((i,k)=>{
+  const anchors=useMemo(()=>new Map(list.map((i,k)=>{
     const t=k/list.length,a=-Math.PI*.87+t*tau;
     const layer=k%2?.85:1;
     const p={x:Math.cos(a)*layer,y:Math.sin(a)*(.83+k%3*.09),z:Math.cos(k*1.97+.3)*(.53+k%3*.16)};
     return [i.id,p];
   })),[list]);
-  const P=(p:Point)=>project(p,camera.yaw+spin,camera.pitch,w,h,camera.zoom);
-  const hub=P(origin);
+  const points=new Map(list.map((i,k)=>{
+    const p=anchors.get(i.id)!;
+    if(!moving)return [i.id,p];
+    const phase=k*1.79;
+    return [i.id,{x:p.x+.066*Math.sin(time*1.22+phase),y:p.y+.089*Math.sin(time*1.48+phase),z:p.z+.13*Math.sin(time*.97+phase)}];
+  }));
+  const hubPoint=moving?{x:.036*Math.sin(time*.78),y:.061*Math.sin(time*1.12),z:.11*Math.sin(time*.84)}:origin;
+  const orbit=moving?time*.102:0;
+  const P=(p:Point)=>project(p,camera.yaw+orbit,camera.pitch,w,h,camera.zoom);
+  const hub=P(hubPoint);
   const xy=(p:Point)=>{const v=P(p);return `${v.x.toFixed(1)},${v.y.toFixed(1)}`;};
   const curve=(a:Point,b:Point,key:number,strength=.20)=>{
     const u=mix(a,b,.31),v=mix(a,b,.72),s=key%2?1:-1;
@@ -111,7 +119,7 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
     if(d.dragged){ghost.current=performance.now()+220;setDragging(false);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
   }
   const zoomBy=(delta:number)=>setCamera(c=>({...c,zoom:Math.min(1.5,Math.max(.69,c.zoom+delta))}));
-  const reset=()=>{setSpin(0);setCamera(start);};
+  const reset=()=>{setTime(0);setCamera(start);};
   if(!items.length)return null;
   return <section className={s.orbital} data-expanded={expanded} aria-label="Rede 3D de ideias">
     <header className={s.orbitalHeader}>
@@ -120,6 +128,7 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
         <button type="button" onClick={()=>zoomBy(-.12)} aria-label="Afastar rede">−</button>
         <button type="button" onClick={()=>zoomBy(.12)} aria-label="Aproximar rede">+</button>
         <button type="button" onClick={reset}>Recentralizar</button>
+        {expanded?<button type="button" onClick={toggleMotion} aria-pressed={moving}>{moving?"Pausar movimento":"Ativar movimento"}</button>:null}
         <button type="button" onClick={()=>setExpanded(x=>!x)}>{expanded?"Sair da tela cheia":"Tela cheia"}</button>
       </div>
     </header>
@@ -135,7 +144,7 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
       }}>
       <svg className={s.orbitalLines} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
         <defs>
-          <linearGradient id="orbitFiberGradient"><stop stopColor="#7fe43d"/><stop offset=".47" stopColor="#77a76f"/><stop offset="1" stopColor="#a9ffed"/></linearGradient>
+          <linearGradient id="orbitFiberGradient"><stop stopColor="#91aca0"/><stop offset=".47" stopColor="#628579"/><stop offset="1" stopColor="#b6d6ca"/></linearGradient>
         </defs>
         <g className={s.orbitWeave}>
           {neighbors.map(({a,b,key,distance},k)=><path key={key} d={curve(a,b,k,.07)} opacity={Math.max(.12,.68-distance)}/>)}
@@ -143,14 +152,16 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
         </g>
         {list.map((item,k)=>{
           const p=points.get(item.id)!;
-          const q=P(p),main=curve(origin,p,k);
-          const fork=mix(origin,p,.54);
+          const q=P(p),main=curve(hubPoint,p,k);
+          const fork=mix(hubPoint,p,.54);
           const twig1={x:fork.x-p.y*.32,y:fork.y+p.x*.32,z:fork.z+.35};
           const twig2={x:twig1.x-p.y*.14,y:twig1.y+p.x*.10,z:twig1.z-.29};
+          const path1=curve(fork,twig1,k+1,.09),path2=curve(mix(fork,twig1,.62),twig2,k+2,.06);
           return <g key={item.id} className={s.orbitTract} data-lane={item.lane} data-active={active===item.id} style={{opacity:active===item.id?1:Math.max(.37,.72+q.z*.24)}}>
             <path className={s.orbitMainFiber} d={main}/>
-            <path className={s.orbitTwig} d={curve(fork,twig1,k+1,.09)}/>
-            <path className={s.orbitTwig} d={curve(mix(fork,twig1,.62),twig2,k+2,.06)}/>
+            <path className={s.orbitTwig} d={path1}/>
+            <path className={s.orbitTwig} d={path2}/>
+            <path className={s.orbitTwigSpark} d={path1} pathLength="100" style={{animationDelay:`${-k*.79}s`}}/>
             <path className={s.orbitPulse} d={main} pathLength="100" style={{animationDelay:`${-k*.9}s`}}/>
           </g>;
         })}
@@ -160,14 +171,15 @@ export default function Synapses({items,maps,select,moving,open}:{items:Idea[];m
           return <g className={s.orbitSemantic} data-active={active===l.from||active===l.to} key={l.from+":"+l.to}><path d={d}/><path className={s.orbitPulse} d={d} pathLength="100" style={{animationDelay:`${-k*.63}s`}}/></g>;
         })}
       </svg>
-      <div className={s.orbitHeart} style={{left:hub.x,top:hub.y}}><Neuron heart id="nucleo-suba-ideias"/></div>
+      <div className={s.orbitHeart} style={{left:hub.x,top:hub.y,"--soma-roll":`${moving?9*Math.sin(time*.74):0}deg`,"--soma-zoom":moving?1+.08*Math.sin(time*1.24):1} as CSSProperties}><Neuron heart id="nucleo-suba-ideias"/></div>
       {list.map((i,k)=>{
         const p=P(points.get(i.id)!);
         const card=cards.get(i.id),title=card?.title??shortTitle(i.body);
         const size=Math.max(65,Math.min(132,w*.19))*p.scale*camera.zoom;
         const depth=Math.round(20+p.z*8);
+        const phase=k*1.65;
         return <button type="button" key={i.id} data-orbit-note data-lane={i.lane} aria-label={title}
-          className={s.orbitNode} style={{left:`${p.x}px`,top:`${p.y}px`,width:size*.87,height:size*.64,zIndex:active===i.id?45:depth,opacity:active===i.id?1:Math.max(.63,Math.min(1,.88+p.z*.16))}}
+          className={s.orbitNode} style={{left:`${p.x}px`,top:`${p.y}px`,width:size*.87,height:size*.64,zIndex:active===i.id?45:depth,opacity:active===i.id?1:Math.max(.63,Math.min(1,.88+p.z*.16)),"--soma-roll":`${moving?9*Math.sin(time*1.06+phase):0}deg`,"--soma-zoom":moving?1+.075*Math.sin(time*1.54+phase):1} as CSSProperties}
           onPointerEnter={e=>{if(e.pointerType==="mouse"&&!drag.current)setActive(i.id);}}
           onPointerLeave={()=>setActive(null)} onFocus={()=>setActive(i.id)} onBlur={()=>setActive(null)}
           onClick={()=>{if(performance.now()>=ghost.current)select(i);}}>
