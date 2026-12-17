@@ -188,3 +188,62 @@
  .board:not([data-motion=on]) .somaLight{animation:none}
  .board[data-motion=on] .somaLight{animation:soma-pulse 4.8s var(--phase) ease-in-out infinite !important}
 }
+
+/* One field and one living network. The front/back perspective is computed from three coordinates. */
+.orbital{position:relative;margin-top:22px;border:1px solid #475143;border-radius:20px;overflow:hidden;background:#080a09;box-shadow:0 24px 65px #0008;isolation:isolate}
+.orbital[data-expanded=true]{position:fixed;z-index:100;inset:0;display:flex;flex-direction:column;margin:0;border-radius:0}
+.orbitalHeader{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:9px 17px;flex-wrap:wrap;padding:14px 17px;border-bottom:1px solid #262c28;background:#0c100e}
+.orbitalHeader b{color:#f4ffeb;font-size:1.05rem;letter-spacing:.01em}
+.orbitalHeader small{display:block;color:#b5c2b7;font-size:.77rem;margin-top:2px}
+.orbitControls{display:flex;gap:6px;flex-wrap:wrap}
+.orbitControls button{border:1px solid #50634e;background:#19251b;color:#effae9;border-radius:8px;min-height:36px;padding:4px 9px;font-size:.75rem;font-weight:700;cursor:pointer}
+.orbitControls button:focus-visible{outline:2px solid #d3ffaf}
+.orbitField{position:relative;isolation:isolate;height:clamp(550px,68svh,730px);overflow:hidden;touch-action:none;user-select:none;cursor:grab;outline-offset:-3px;
+  background:radial-gradient(ellipse at 50% 47%,#20312551,transparent 50%),radial-gradient(ellipse at 38% 63%,#414c3f31,transparent 65%),radial-gradient(ellipse at 57% 40%,#181b1a,#080a09 72%,#020302)}
+.orbitField[data-dragging=true],.orbitField[data-dragging=true] *{cursor:grabbing}
+.orbital[data-expanded=true] .orbitField{height:auto;min-height:0;flex:1}
+.orbitalLines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.orbitalLines path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.orbitTract{--branch:#83c969;--signal:#e3ffae}
+.orbitTract[data-lane=personal]{--branch:#75abd3;--signal:#ccf1ff}
+.orbitMainFiber{stroke:url(#orbitFiberGradient);stroke-width:1.85;opacity:.69;filter:drop-shadow(0 0 4px var(--branch))}
+.orbitTract[data-lane=personal] .orbitMainFiber{stroke:#91b7d6}
+.orbitTwig{stroke:var(--branch);stroke-width:.9;opacity:.62}
+.orbitTract[data-active=true] .orbitMainFiber{stroke-width:2.8;opacity:.95}
+.orbitPulse{stroke:var(--signal,#f7ffd1);stroke-width:2.6;stroke-dasharray:8 92;stroke-dashoffset:0;animation:signal 4.5s linear infinite;filter:drop-shadow(0 0 5px var(--signal,#e9ffb7))}
+.orbitSemantic{--signal:#fff1ad}
+.orbitSemantic>path:first-child{stroke:#e4eb8c;opacity:.72;stroke-width:1.7}
+.orbitSemantic[data-active=true]>path:first-child{opacity:1;stroke-width:2.5}
+.orbitHeart{--rim:#e1ffbf;--glow:#9ce252;position:absolute;width:clamp(175px,33%,402px);aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8;filter:drop-shadow(0 0 17px #76c23060)}
+.orbitHeart .neuronArt{width:100%;height:100%}
+.orbitHeart .dendrite path:first-child{stroke-width:1.03}
+.orbitHeart .dendrite path:nth-child(2){stroke-width:.67}
+.orbitHeart .dendrite path:last-child{stroke-width:.44}
+.orbitNode{position:absolute;display:block;transform:translate(-50%,-50%);background:none;border:0;outline-offset:3px;min-width:46px;min-height:46px;border-radius:50%;color:#f4fff3;cursor:pointer;--rim:#ddffc2;--glow:#9beb55}
+.orbitNode[data-lane=personal]{--rim:#d5eeff;--glow:#71b8f5}
+.orbitNode .neuronArt{width:115%;height:auto;transition:filter .22s}
+.orbitNode:hover .neuronArt,.orbitNode:focus-visible .neuronArt{filter:brightness(1.48) drop-shadow(0 0 7px var(--glow))}
+.orbitNode:focus-visible{outline:2px solid var(--rim)}
+.orbitLabel{position:absolute;top:78%;left:50%;transform:translateX(-50%);width:clamp(86px,12vw,145px);text-align:center;line-height:1.18;color:inherit;overflow-wrap:anywhere;font-size:clamp(.67rem,1.28vw,.81rem);font-weight:760;text-shadow:0 1px 4px #000,0 2px 8px #000,0 0 16px #000;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;pointer-events:none}
+.orbitLegend{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:6px 18px;padding:11px 17px;border-top:1px solid #292f29;color:#c1cac1;background:#0c100e;font-size:.73rem}
+.orbitLegend span{display:inline-flex;align-items:center;gap:6px}
+.orbitLegend i{width:8px;height:8px;background:#9cd0ff;border-radius:100%}
+.orbitLegend span:nth-child(2) i{background:#b2f180}
+.orbitLegend span:nth-child(3) i{background:#e4eb8c;height:2px;width:11px}
+.orbitStatus{display:flex;flex-direction:column;margin-top:8px;gap:4px;color:#c4cdc5}
+.orbitStatus strong{font-size:.77rem;color:#d5ebda}
+.board[data-motion=off] .orbitPulse{animation:none;opacity:.35}
+@media(prefers-reduced-motion:reduce){
+ .board:not([data-motion=on]) .orbitPulse{animation:none;opacity:.35}
+ .board[data-motion=on] .orbitPulse{animation:signal 4.5s linear infinite !important}
+}
+@media(max-width:600px){
+ .orbital{margin-top:15px;border-radius:12px}
+ .orbitalHeader,.orbitLegend{padding:8px 10px}
+ .orbitField{height:clamp(445px,68svh,600px)}
+ .orbitHeart{width:51%;min-width:130px}
+ .orbitNode .neuronArt{width:125%}
+}
+.orbitWeave path{stroke:#769781;stroke-width:.65;fill:none}
+.orbitWeave circle{fill:#bde6b5;filter:drop-shadow(0 0 2px #a4ee94)}
