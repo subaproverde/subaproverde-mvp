@@ -112,3 +112,54 @@
 @media (hover:hover) and (pointer:fine) {
   .board[data-motion="on"] .balloon:hover .sphere {animation-play-state:paused !important;}
 }
+
+/* The map itself is the artwork: a graphite field with only ideas and real connections. */
+.board[data-theme=synapse]{background:#121416;border-color:#41464c;--cyan:#c1d9dd;--mint:#a9f4cd}
+.board[data-theme=synapse] .scene{background:radial-gradient(ellipse at 55% 38%,#272a2e,transparent 67%),linear-gradient(153deg,#26292c,#141618 48%,#070809)}
+.board[data-theme=synapse] .scene::before,.board[data-theme=synapse] .scene::after{display:none}
+.board[data-theme=synapse] .stage h1{text-shadow:none;color:#f5f6f7}
+.board[data-theme=synapse] .stage>header small,.board[data-theme=synapse] .stage>header p{color:#b7c4c7}
+.board[data-theme=synapse] .capture,.board[data-theme=synapse] .live{background:#131719b8;border-color:#41494a}
+.board[data-theme=synapse] .capture textarea{background:#101214;border-color:#545c5c}
+.board[data-theme=synapse] .lane,.board[data-theme=synapse] .lane[data-lane=suba]{background:none;border-top-color:#444b4e;--rim:#b7d8f9;--glow:#76a7d8;--shade:#334558}
+.board[data-theme=synapse] .lane[data-lane=suba]{--rim:#a9f4cc;--glow:#53c597;--shade:#234a3b}
+.board[data-theme=synapse] .lane::before{display:none}
+.mapStatus{display:flex;flex-wrap:wrap;gap:7px 11px;align-items:center;min-height:24px;margin-top:7px}
+.mapStatus button{font-weight:720;border:1px solid #5c6f68;border-radius:7px;padding:5px 10px;color:#f0fff9;background:#26342e;min-height:36px}
+.mapStatus small{color:#b9c7c7}
+.network{position:relative;isolation:isolate;min-width:0}
+.wires{position:absolute;width:100%;height:100%;inset:0;overflow:visible;pointer-events:none}
+.wires path{fill:none;stroke:var(--glow);stroke-width:1;opacity:.5}
+.wires path+path{stroke:var(--rim);stroke-width:1.8;stroke-dasharray:9 91;opacity:.78;animation:signal 4s linear infinite}
+.wires g[data-highlight=true] path{stroke-width:1.8;opacity:1;filter:drop-shadow(0 0 4px var(--glow))}
+.wires g[data-highlight=true] path+path{stroke-width:2.4}
+.neuron{position:absolute;transform:translate(-50%,-50%);width:min(31%,130px);height:60px;display:grid;place-items:center;color:#fff;cursor:pointer;isolation:isolate;outline-offset:3px;border-radius:16px}
+.neuron:hover,.neuron:focus-visible{z-index:2}
+.neuron:focus-visible{outline:2px solid var(--rim)}
+.core{width:var(--size);height:var(--size);border-radius:50%;display:block;outline:1px solid color-mix(in srgb,var(--rim) 62%,transparent);
+  background:radial-gradient(circle at 35% 29%,#fcffff 0%,var(--rim) 9%,var(--glow) 25%,var(--shade) 57%,#151819 83%);
+  box-shadow:0 0 12px color-mix(in srgb,var(--glow) 70%,transparent),0 0 34px color-mix(in srgb,var(--glow) 38%,transparent),inset -3px -4px 9px #0008;
+  animation:breath 4.5s var(--phase) ease-in-out infinite;transition:scale .3s ease}
+.neuron:hover .core,.neuron:focus-visible .core{scale:1.24}
+.nodeTitle{position:absolute;top:calc(31px + var(--size)/2);left:0;right:0;text-align:center;font-size:clamp(.67rem,1.2vw,.81rem);line-height:1.15;font-weight:750;text-shadow:0 1px 5px #000,0 2px 9px #000;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.nodePreview{display:none}
+@media (hover:hover) and (pointer:fine){
+  .neuron:hover .nodePreview{display:block;position:absolute;top:-16px;transform:translateY(-100%);left:0;width:min(208px,25vw);padding:8px 10px;background:#171c1ff5;border:1px solid #707e83;box-shadow:0 5px 18px #000b;border-radius:8px;color:#eff6f7;font-size:.73rem;text-align:left}
+  .neuron:nth-of-type(3n) .nodePreview{left:auto;right:0}
+}
+.dialog h2{font-size:clamp(1.28rem,4vw,1.7rem);line-height:1.22;font-weight:800;margin-top:11px}
+.dialog h3{font-size:.9rem;color:#a9f4cc;font-weight:780;margin-top:15px}
+.dialog ul{list-style:disc;padding-left:19px;font-size:.9rem;margin:5px 0 10px}
+.dialog li{margin-top:5px;overflow-wrap:anywhere}
+.dialog .related{list-style:none;padding-left:0}
+.dialog .related small{display:block;color:#d2dfdf;margin:4px 0 8px}
+.dialog details{border-top:1px solid #778c8d76;margin-top:14px;padding-top:10px}
+.dialog summary{cursor:pointer;color:#c6e0df;font-size:.88rem}
+@keyframes breath{0%,100%{transform:scale(.94)}50%{transform:scale(1.08);filter:brightness(1.22)}}
+@keyframes signal{to{stroke-dashoffset:-100}}
+.board[data-motion=off] .core,.board[data-motion=off] .wires path{animation:none}
+@media (prefers-reduced-motion:reduce){
+ .board:not([data-motion=on]) .core,.board:not([data-motion=on]) .wires path{animation:none}
+ .board[data-motion=on] .core{animation:breath 4.5s var(--phase) ease-in-out infinite !important}
+ .board[data-motion=on] .wires path+path{animation:signal 4s linear infinite !important}
+}
