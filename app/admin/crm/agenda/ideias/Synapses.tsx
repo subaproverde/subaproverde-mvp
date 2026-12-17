@@ -42,6 +42,17 @@ function Neuron({id,heart=false}:{id:string;heart?:boolean}){
 }
 
 type Point={x:number;y:number;z:number};
+type Screen={x:number;y:number};
+type Bezier=[Screen,Screen,Screen,Screen];
+function onWire([a,b,c,d]:Bezier,t:number){
+  const u=1-t;
+  return {x:u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,y:u*u*u*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t*t*t*d.y};
+}
+function destinationGlow(phase:number){
+  const progress=phase-.86;
+  return progress>=0&&progress<.14?Math.sin(progress/.14*Math.PI):0;
+}
+
 const origin:Point={x:0,y:0,z:0};
 const tau=Math.PI*2;
 function mix(a:Point,b:Point,t:number):Point{return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};}
@@ -100,11 +111,32 @@ export default function Synapses({items,maps,select,moving,open,toggleMotion}:{i
   const orbit=moving?time*.102:0;
   const P=(p:Point)=>project(p,camera.yaw+orbit,camera.pitch,w,h,camera.zoom);
   const hub=P(hubPoint);
-  const xy=(p:Point)=>{const v=P(p);return `${v.x.toFixed(1)},${v.y.toFixed(1)}`;};
-  const curve=(a:Point,b:Point,key:number,strength=.20)=>{
+  const screenXY=(p:Screen)=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  const controls=(a:Point,b:Point,key:number,strength=.20):Bezier=>{
     const u=mix(a,b,.31),v=mix(a,b,.72),s=key%2?1:-1;
-    return `M ${xy(a)} C ${xy({x:u.x-b.y*strength*s,y:u.y+b.x*strength*s,z:u.z+.23*s})} ${xy({x:v.x+b.y*.13*s,y:v.y-b.x*.17*s,z:v.z-.20*s})} ${xy(b)}`;
+    return [P(a),P({x:u.x-b.y*strength*s,y:u.y+b.x*strength*s,z:u.z+.23*s}),P({x:v.x+b.y*.13*s,y:v.y-b.x*.17*s,z:v.z-.20*s}),P(b)];
   };
+  const curve=(a:Point,b:Point,key:number,strength=.20)=>{
+    const p=controls(a,b,key,strength).map(screenXY);
+    return `M ${p[0]} C ${p[1]} ${p[2]} ${p[3]}`;
+  };
+  const trunkById=new Map(list.map((idea,k)=>[idea.id,controls(hubPoint,points.get(idea.id)!,k)]));
+  // These particles illustrate energy, not actual data or inferred relationships.
+  const pulses=moving?["personal","suba"].flatMap(lane=>{
+    const group=list.filter(i=>i.lane===lane).slice(0,8);
+    return group.map((from,k)=>{
+      const to=group[(k+1)%group.length];
+      const down=trunkById.get(from.id)!,up=trunkById.get(to.id)!;
+      const phase=(time/(2.9+(k%3)*.37)+k*.275+(lane==="personal"?.34:0))%1;
+      const F=(p:number)=>p<.5?onWire(down,1-p*2):onWire(up,(p-.5)*2);
+      const t=Math.min(1,phase/.86);
+      const isMoving=phase<.86;
+      const track=Array.from({length:7},(_,i)=>F(Math.max(0,t-i*.012)));
+      return {key:from.id,lane,to,phase,track,isMoving};
+    });
+  }):[];
+  const glowById=new Map<string,number>();
+  for(const pulse of pulses){const glow=destinationGlow(pulse.phase);if(glow>0)glowById.set(pulse.to.id,Math.max(glow,glowById.get(pulse.to.id)??0));}
   function down(e:PointerEvent<HTMLDivElement>){if(e.button!==0||drag.current)return;drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:camera,dragged:false};}
   function move(e:PointerEvent<HTMLDivElement>){
     const d=drag.current;if(!d||d.id!==e.pointerId)return;
@@ -162,7 +194,6 @@ export default function Synapses({items,maps,select,moving,open,toggleMotion}:{i
             <path className={s.orbitTwig} d={path1}/>
             <path className={s.orbitTwig} d={path2}/>
             <path className={s.orbitTwigSpark} d={path1} pathLength="100" style={{animationDelay:`${-k*.79}s`}}/>
-            <path className={s.orbitPulse} d={main} pathLength="100" style={{animationDelay:`${-k*.9}s`}}/>
           </g>;
         })}
         {links.map((l,k)=>{
@@ -170,6 +201,19 @@ export default function Synapses({items,maps,select,moving,open,toggleMotion}:{i
           const d=curve(a,b,k,.36);
           return <g className={s.orbitSemantic} data-active={active===l.from||active===l.to} key={l.from+":"+l.to}><path d={d}/><path className={s.orbitPulse} d={d} pathLength="100" style={{animationDelay:`${-k*.63}s`}}/></g>;
         })}
+        <g aria-hidden="true" className={s.energyStream}>
+          {pulses.map(p=>{
+            const [head,...tail]=p.track;
+            const opacity=Math.min(1,p.phase*18,(.86-p.phase)*23);
+            return p.isMoving?<g key={p.key} data-energy-drop data-lane={p.lane} opacity={Math.max(0,opacity)}>
+              <path className={s.energyAura} d={`M ${p.track.map(screenXY).join(" L ")}`}/>
+              <path className={s.energyTail} d={`M ${p.track.slice(0,4).map(screenXY).join(" L ")}`}/>
+              {tail.filter((_,i)=>i===2||i===4).map((dot,i)=><circle key={i} className={s.energyDust} cx={dot.x} cy={dot.y} r={1.35-i*.45}/>)}
+              <circle className={s.energyHalo} cx={head.x} cy={head.y} r="6.8"/>
+              <circle className={s.energyHead} cx={head.x} cy={head.y} r="3"/>
+            </g>:null;
+          })}
+        </g>
       </svg>
       <div className={s.orbitHeart} style={{left:hub.x,top:hub.y,"--soma-roll":`${moving?9*Math.sin(time*.74):0}deg`,"--soma-zoom":moving?1+.08*Math.sin(time*1.24):1} as CSSProperties}><Neuron heart id="nucleo-suba-ideias"/></div>
       {list.map((i,k)=>{
@@ -178,12 +222,14 @@ export default function Synapses({items,maps,select,moving,open,toggleMotion}:{i
         const size=Math.max(65,Math.min(132,w*.19))*p.scale*camera.zoom;
         const depth=Math.round(20+p.z*8);
         const phase=k*1.65;
+        const arrive=glowById.get(i.id)??0;
         return <button type="button" key={i.id} data-orbit-note data-lane={i.lane} aria-label={title}
           className={s.orbitNode} style={{left:`${p.x}px`,top:`${p.y}px`,width:size*.87,height:size*.64,zIndex:active===i.id?45:depth,opacity:active===i.id?1:Math.max(.63,Math.min(1,.88+p.z*.16)),"--soma-roll":`${moving?9*Math.sin(time*1.06+phase):0}deg`,"--soma-zoom":moving?1+.075*Math.sin(time*1.54+phase):1} as CSSProperties}
           onPointerEnter={e=>{if(e.pointerType==="mouse"&&!drag.current)setActive(i.id);}}
           onPointerLeave={()=>setActive(null)} onFocus={()=>setActive(i.id)} onBlur={()=>setActive(null)}
           onClick={()=>{if(performance.now()>=ghost.current)select(i);}}>
             <Neuron id={i.id}/>
+            <span aria-hidden="true" className={s.energyArrival} style={{opacity:arrive*.86,scale:1+(1-arrive)*.56}}/>
             <span className={s.orbitLabel}>{title}</span>
         </button>;
       })}
