@@ -673,7 +673,7 @@ export async function GET(req: NextRequest) {
     const access = await requireSellerAccess(req, sellerId);
     if (!access.ok) return authErrorResponse(access);
 
-    const { accessToken } = await getValidMlAccessToken(sellerId);
+    const { accessToken, expiresAt, refreshed } = await getValidMlAccessToken(sellerId);
 
     const { res: meRes, json: meJson } = await fetchJson(
       "https://api.mercadolibre.com/users/me",
@@ -735,7 +735,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: false,
         error: `${detail} ${resource} (HTTP ${status}).`,
-        ...(policyDenied ? { code: "PA_UNAUTHORIZED_RESULT_FROM_POLICIES" } : {}),
+        ...(policyDenied ? {
+          code: "PA_UNAUTHORIZED_RESULT_FROM_POLICIES",
+          connection: { applicationId: process.env.ML_CLIENT_ID ?? null, expiresAt, refreshed },
+        } : {}),
         counts: {
           reclamacoes: officialClaimsCount,
           atrasos: officialDelayCount,

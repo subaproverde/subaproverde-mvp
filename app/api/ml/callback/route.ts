@@ -59,7 +59,7 @@ async function resolveSellerId({
   if (targetSellerId) {
     const { data: targetAccount, error } = await supabase
       .from("seller_accounts")
-      .select("id, seller_id, owner_user_id")
+      .select("id, seller_id, owner_user_id, ml_user_id")
       .eq("owner_user_id", userId)
       .eq("seller_id", targetSellerId)
       .maybeSingle();
@@ -68,9 +68,10 @@ async function resolveSellerId({
       throw new Error(`Falha ao validar seller alvo do OAuth: ${error.message}`);
     }
 
-    if (targetAccount?.seller_id) {
-      return String(targetAccount.seller_id);
+    if (!targetAccount?.seller_id || String(targetAccount.ml_user_id ?? "") !== mlUserId) {
+      throw new Error("Entre com a mesma conta do Mercado Livre selecionada na SPV para renovar o vínculo.");
     }
+    return String(targetAccount.seller_id);
   }
 
   const { data: accountsByMlUser, error: accountByMlUserErr } = await supabase
@@ -177,6 +178,9 @@ export async function GET(req: NextRequest) {
       cache: "no-store",
     });
     const me = await meRes.json().catch(() => ({} as any));
+    if (!meRes.ok || String(me?.id ?? "") !== mlUserId) {
+      return NextResponse.json({ error: "O Mercado Livre não confirmou a identidade da conta autorizada." }, { status: 502 });
+    }
     const nickname = (me?.nickname && String(me.nickname).trim()) || "Conta Mercado Livre";
 
     const sellerId = await resolveSellerId({
@@ -281,7 +285,8 @@ export async function GET(req: NextRequest) {
     const forwardedProto = req.headers.get("x-forwarded-proto") ?? "https";
     const origin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(req.url).origin;
 
-    return NextResponse.redirect(`${origin}/app?ml_connected=1&sellerId=${encodeURIComponent(sellerId)}`);
+    const destination = targetSellerId ? "/app/cases" : "/app";
+    return NextResponse.redirect(`${origin}${destination}?ml_connected=1&sellerId=${encodeURIComponent(sellerId)}`);
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message ?? "Erro callback ML" },

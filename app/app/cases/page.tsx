@@ -877,6 +877,8 @@ export default function CasesPage() {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsReconnect, setNeedsReconnect] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [items, setItems] = useState<ImpactItem[]>([]);
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [sellerName, setSellerName] = useState<string>("");
@@ -896,6 +898,21 @@ export default function CasesPage() {
     cancelamentos: number;
     mediacoes: number;
   } | null>(null);
+
+  async function reconnectSeller() {
+    if (!sellerId || reconnecting) return;
+    setReconnecting(true);
+    try {
+      const params = new URLSearchParams({ sellerId, json: "1" });
+      const res = await authFetch(`/api/ml/connect?${params}`);
+      const result = await res.json();
+      if (!res.ok || !result?.authUrl) throw new Error("Não foi possível iniciar a reconexão desta conta.");
+      window.location.assign(result.authUrl);
+    } catch {
+      setReconnecting(false);
+      setError("Não foi possível iniciar a reconexão desta conta.");
+    }
+  }
 
   const [buyerMessages, setBuyerMessages] = useState<Message[]>([]);
   const [mediationMessages, setMediationMessages] = useState<Message[]>([]);
@@ -973,6 +990,7 @@ export default function CasesPage() {
       try {
         setLoading(true);
         setError(null);
+        setNeedsReconnect(false);
 
         const { data } = await supabaseBrowser.auth.getUser();
         const user = data?.user;
@@ -1061,6 +1079,7 @@ export default function CasesPage() {
           });
         }
         if (!res.ok || json?.ok === false) {
+          if (alive) setNeedsReconnect(json?.code === "PA_UNAUTHORIZED_RESULT_FROM_POLICIES");
           throw new Error(json?.error ?? `Falha ao buscar casos (${res.status})`);
         }
 
@@ -1320,7 +1339,12 @@ useEffect(() => {
 
           {error && (
             <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[12px] text-rose-200">
-              {error}
+              <p>{error}</p>
+              {needsReconnect && sellerId && (
+                <button type="button" className="mt-2 font-semibold underline" disabled={reconnecting} onClick={reconnectSeller}>
+                  {reconnecting ? "Abrindo autorização..." : "Reconectar esta conta ao Mercado Livre"}
+                </button>
+              )}
             </div>
           )}
         </div>
