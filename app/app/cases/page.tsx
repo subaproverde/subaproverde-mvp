@@ -886,6 +886,7 @@ export default function CasesPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "closed">("all");
   const [impactFilter, setImpactFilter] = useState<"all" | ReputationImpact>("all");
   const [logisticFilter, setLogisticFilter] = useState<"all" | LogisticKey>("all");
+  const [delayReadIncomplete, setDelayReadIncomplete] = useState(false);
   const [claimsTruncated, setClaimsTruncated] = useState(false);
   const [filterCounts, setFilterCounts] = useState<FilterCounts | null>(null);
 
@@ -1069,6 +1070,7 @@ export default function CasesPage() {
 
         setFilterCounts(json?.filterCounts ?? null);
         setClaimsTruncated(json?.claimsTruncated === true);
+        setDelayReadIncomplete(json?.delayReadIncomplete === true);
         setItems(norm);
         setSelectedId(norm[0]?.id ?? "");
       } catch (e: any) {
@@ -1077,6 +1079,7 @@ export default function CasesPage() {
         setItems([]);
         setFilterCounts(null);
         setClaimsTruncated(false);
+        setDelayReadIncomplete(false);
       } finally {
         if (!alive) return;
         setLoading(false);
@@ -1487,8 +1490,11 @@ useEffect(() => {
           {activeTab === "reclamacoes" && !loading && !!filterCounts?.impact?.unknown && (
             <p className="mb-3 text-xs text-spv-muted">O Mercado Livre não confirmou o impacto de {filterCounts.impact.unknown} caso(s) consultado(s).</p>
           )}
+          {activeTab === "atrasos" && delayReadIncomplete && !loading && (
+            <p className="mb-3 text-xs text-spv-muted">Leitura parcial. A lista detalhada ainda não cobre todos os atrasos do contador oficial do Mercado Livre.</p>
+          )}
           <div className="space-y-2">
-          {!loading && items.length === 0 && (
+          {!loading && !error && !delayReadIncomplete && items.length === 0 && (
             <div className="rounded-xl border border-spv-line bg-spv-surface p-5 text-[13px] text-spv-ink">
               Nenhum caso nessa categoria.
             </div>

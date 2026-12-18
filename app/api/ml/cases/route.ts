@@ -4,6 +4,8 @@ import { getValidMlAccessToken } from "@/lib/mlToken";
 import { getMediationImpactMetric } from "@/lib/mlReputation";
 import { authErrorResponse, requireSellerAccess } from "@/lib/apiAuth";
 
+export const maxDuration = 60;
+
 type ImpactType = "reclamacoes" | "atrasos" | "cancelamentos" | "mediacoes";
 type CaseStatus = "open" | "closed" | "unknown";
 type ReputationImpact = "impacting" | "not_impacting" | "unknown";
@@ -573,11 +575,11 @@ function countFilterOptions(items: any[]) {
   };
 }
 
-async function fetchJson(url: string, accessToken: string, extraHeaders?: HeadersInit) {
+async function fetchJson(url: string, accessToken: string, extraHeaders?: HeadersInit, timeout = 8000) {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}`, ...(extraHeaders ?? {}) },
     cache: "no-store",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeout),
   });
 
   const json = await res.json().catch(() => null);
@@ -715,61 +717,119 @@ export async function GET(req: NextRequest) {
     const officialMediationClaimIds = new Set(officialMediationMetric.affectedClaimIds ?? []);
     const officialMediationSales = new Set(officialMediationMetric.affectedSales ?? []);
 
-    const ordersUrl = `https://api.mercadolibre.com/orders/search?seller=${encodeURIComponent(
-      mlUserId
-    )}&limit=50&sort=date_desc`;
+    const mlBase = "https://api.mercadolibre.com";
+    const deadline = Date.now() + 30_000;
+    const shippingHeaders = { "x-format-new": "true" };
+    const safeFetch = (path: string, headers?: HeadersInit, timeout?: number) =>
+      fetchJson(mlBase + path, accessToken, headers, timeout).catch(() => ({ res: new Response(null, { status: 504 }), json: null }));
+    const periodStart = (period: unknown) => {
+      const days = Math.min(365, Number(String(period ?? "").match(/\d+/)?.[0]) || 60);
+      return new Date(Date.now() - days * 86_400_000).toISOString();
+    };
+    const readError = (resource: string, status: number) => {
+      const detail = status === 403 ? "O Mercado Livre negou o acesso a"
+        : status === 401 ? "O Mercado Livre recusou a autenticação para"
+        : status === 429 ? "O Mercado Livre limitou temporariamente a consulta de"
+        : "O Mercado Livre não disponibilizou";
+      return `${detail} ${resource} (HTTP ${status}).`;
+    };
+    const failRead = (resource: string, status: number) =>
+      NextResponse.json({ ok: false, error: readError(resource, status) }, { status: 502 });
 
-    const { res: ordersRes, json: ordersJson } = await fetchJson(
-      ordersUrl,
-      accessToken
-    );
-
-    const orders = asArray(ordersJson);
+    const orders: any[] = [];
+    const verifiedDelays = new Map<string, any>();
+    let ordersStatus: number | null = null;
+    let delayReadStatus: number | null = null;
+    const metrics = meJson?.seller_reputation?.metrics;
+    if (requestedType === "atrasos" ? officialDelayCount > 0 : requestedType !== "reclamacoes" && requestedType !== "mediacoes") {
+      const params = new URLSearchParams({ seller: mlUserId, limit: "50", sort: "date_desc" });
+      if (requestedType === "atrasos") {
+        params.set("order.date_created.from", periodStart(metrics?.delayed_handling_time?.period ?? metrics?.sales?.period));
+        params.set("order.date_created.to", new Date().toISOString());
+      }
+      const checkedShipments = new Set<string>();
+      const seenOrders = new Set<string>();
+      let matches = 0;
+      for (let offset = 0; offset < 600 && Date.now() < deadline; offset += 50) {
+        params.set("offset", String(offset));
+        const result = await safeFetch("/orders/search?" + params);
+        ordersStatus = result.res.status;
+        if (!result.res.ok) {
+          if (requestedType === "atrasos" && !orders.length) return failRead("a lista de pedidos", ordersStatus);
+          break;
+        }
+        const pageOrders = asArray(result.json);
+        for (const order of pageOrders) {
+          if (!order?.id || seenOrders.has(String(order.id))) continue;
+          seenOrders.add(String(order.id));
+          orders.push(order);
+        }
+        if (requestedType !== "atrasos") break;
+        const shipmentIds = [...new Set<string>(pageOrders
+          .map((order) => String(order?.shipping?.id ?? ""))
+          .filter((id) => /^\d+$/.test(id) && !checkedShipments.has(id)))];
+        for (let i = 0; i < shipmentIds.length && Date.now() < deadline; i += 16) {
+          await Promise.all(shipmentIds.slice(i, i + 16).map(async (id) => {
+            checkedShipments.add(id);
+            const { res, json } = await safeFetch(`/shipments/${id}/delays`, shippingHeaders);
+            if ([401, 403, 429, 504].includes(res.status)) delayReadStatus ??= res.status;
+            if (res.ok && asArray(json?.delays).some((delay) => ["handling_delayed", "sla_delayed"].includes(delay?.type))) {
+              verifiedDelays.set(id, json);
+            }
+          }));
+          if (delayReadStatus !== null) break;
+        }
+        matches = orders.filter((order) => verifiedDelays.has(String(order?.shipping?.id ?? ""))).length;
+        if (delayReadStatus !== null || matches >= officialDelayCount || pageOrders.length < 50 || offset + 50 >= Number(result.json?.paging?.total ?? Infinity)) break;
+      }
+      if (requestedType === "atrasos" && !verifiedDelays.size && delayReadStatus !== null) {
+        return failRead("o detalhe dos envios com atraso", delayReadStatus);
+      }
+    }
 
     const claimsParams = new URLSearchParams({
       limit: "50",
       offset: "0",
-      site_id: "MLB",
       "players.role": "respondent",
       "players.user_id": mlUserId,
-      sort: "date_created:desc",
+      range: `date_created:after:${periodStart(metrics?.claims?.period ?? metrics?.sales?.period)},before:${new Date().toISOString()}`,
     });
 
-    const claimsUrl1 = `https://api.mercadolibre.com/post-purchase/v1/claims/search?${claimsParams.toString()}`;
-
-    const { res: claimsRes1, json: claimsJson1 } = await fetchJson(
-      claimsUrl1,
-      accessToken
-    );
-
-    const claims1 = asArray(claimsJson1);
+    const claims1: any[] = [];
+    const claims2: any[] = [];
+    let claims1Status: number | null = null;
+    let claims2Status: number | null = null;
     let claimsTruncated = false;
-    if (requestedType === "reclamacoes" || !requestedType) {
-      if (!claimsRes1.ok) return NextResponse.json(
-        { ok: false, error: "O Mercado Livre não disponibilizou a lista de reclamações." }, { status: 502 }
-      );
-      const totalClaims = Number(claimsJson1?.paging?.total ?? claimsJson1?.total ?? claims1.length);
-      for (let offset = 50; offset < Math.min(totalClaims, 150); offset += 50) {
-        const params = new URLSearchParams(claimsParams);
-        params.set("offset", String(offset));
-        const result = await fetchJson("https://api.mercadolibre.com/post-purchase/v1/claims/search?" + params, accessToken);
-        if (!result.res.ok) { claimsTruncated = true; break; }
-        claims1.push(...asArray(result.json));
+    const claimsPath = "/post-purchase/v1/claims/search?";
+    if (requestedType !== "atrasos") {
+      if (requestedType !== "mediacoes") {
+        for (let offset = 0; offset < 150; offset += 50) {
+          claimsParams.set("offset", String(offset));
+          const result = await safeFetch(claimsPath + claimsParams);
+          claims1Status = result.res.status;
+          if (!result.res.ok) {
+            if (offset === 0 && (requestedType === "reclamacoes" || !requestedType)) {
+              return failRead("a lista de reclamações", claims1Status);
+            }
+            claimsTruncated = offset > 0;
+            break;
+          }
+          const pageClaims = asArray(result.json);
+          claims1.push(...pageClaims);
+          const total = Number(result.json?.paging?.total ?? result.json?.total ?? claims1.length);
+          claimsTruncated = total > claims1.length;
+          if (!claimsTruncated || !pageClaims.length || requestedType === "cancelamentos") break;
+        }
       }
-      claimsTruncated ||= totalClaims > claims1.length;
+
+      if (!requestedType || requestedType === "mediacoes") {
+        claimsParams.set("offset", "0");
+        claimsParams.set("stage", "dispute");
+        const result = await safeFetch(claimsPath + claimsParams);
+        claims2Status = result.res.status;
+        if (result.res.ok) claims2.push(...asArray(result.json));
+      }
     }
-
-    const mediationParams = new URLSearchParams(claimsParams);
-    mediationParams.set("stage", "dispute");
-
-    const claimsUrl2 = `https://api.mercadolibre.com/post-purchase/v1/claims/search?${mediationParams.toString()}`;
-
-    const { res: claimsRes2, json: claimsJson2 } = await fetchJson(
-      claimsUrl2,
-      accessToken
-    );
-
-    const claims2 = asArray(claimsJson2);
 
     const claims = dedupeById([...claims1, ...claims2])
       .sort((a, b) => String(b.date_created ?? "").localeCompare(String(a.date_created ?? "")));
@@ -784,7 +844,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const operationalOrders = requestedType === "reclamacoes" || requestedType === "mediacoes" ? [] : orders;
+    const operationalOrders = requestedType === "atrasos"
+      ? orders.filter((order) => verifiedDelays.has(String(order?.shipping?.id ?? "")))
+      : requestedType === "reclamacoes" || requestedType === "mediacoes" ? [] : orders;
     const shipmentIds = Array.from(
       new Set(
         operationalOrders
@@ -793,10 +855,11 @@ export async function GET(req: NextRequest) {
       )
     );
 
+    const fetchDetail = (path: string, headers?: HeadersInit) => safeFetch(path, headers, 2500);
     const shipmentEntries = await Promise.all(
-      shipmentIds.slice(0, 50).map(async (shipmentId: any) => {
-        const shipmentUrl = `https://api.mercadolibre.com/shipments/${shipmentId}`;
-        const { res, json } = await fetchJson(shipmentUrl, accessToken, { "x-format-new": "true" });
+      shipmentIds.map(async (shipmentId: any) => {
+        const shipmentUrl = `/shipments/${shipmentId}`;
+        const { res, json } = await fetchDetail(shipmentUrl, { "x-format-new": "true" });
         return [String(shipmentId), res.ok ? json : null] as const;
       })
     );
@@ -809,16 +872,16 @@ export async function GET(req: NextRequest) {
           .map((order: any) => {
             const shipmentId = order?.shipping?.id ? String(order.shipping.id) : "";
             const shipment = shipmentId ? shipmentMap.get(shipmentId) : null;
-            return shipment && shipmentLooksDelayed(shipment) ? shipmentId : "";
+            return shipment && (requestedType === "atrasos" || shipmentLooksDelayed(shipment)) ? shipmentId : "";
           })
           .filter(Boolean)
       )
     );
 
     const leadTimeEntries = await Promise.all(
-      delayedShipmentIds.slice(0, 50).map(async (shipmentId: any) => {
-        const leadTimeUrl = `https://api.mercadolibre.com/shipments/${shipmentId}/lead_time`;
-        const { res, json } = await fetchJson(leadTimeUrl, accessToken, {
+      delayedShipmentIds.map(async (shipmentId: any) => {
+        const leadTimeUrl = `/shipments/${shipmentId}/lead_time`;
+        const { res, json } = await fetchDetail(leadTimeUrl, {
           "x-format-new": "true",
         });
         return [String(shipmentId), res.ok ? json : null] as const;
@@ -828,9 +891,9 @@ export async function GET(req: NextRequest) {
     const leadTimeMap = new Map<string, any>(leadTimeEntries);
 
     const slaEntries = await Promise.all(
-      delayedShipmentIds.slice(0, 50).map(async (shipmentId: any) => {
-        const slaUrl = `https://api.mercadolibre.com/shipments/${shipmentId}/sla`;
-        const { res, json } = await fetchJson(slaUrl, accessToken);
+      delayedShipmentIds.map(async (shipmentId: any) => {
+        const slaUrl = `/shipments/${shipmentId}/sla`;
+        const { res, json } = await fetchDetail(slaUrl);
         return [String(shipmentId), res.ok ? json : null] as const;
       })
     );
@@ -838,9 +901,9 @@ export async function GET(req: NextRequest) {
     const slaMap = new Map<string, any>(slaEntries);
 
     const historyEntries = await Promise.all(
-      delayedShipmentIds.slice(0, 50).map(async (shipmentId: any) => {
-        const historyUrl = `https://api.mercadolibre.com/shipments/${shipmentId}/history`;
-        const { res, json } = await fetchJson(historyUrl, accessToken);
+      delayedShipmentIds.map(async (shipmentId: any) => {
+        const historyUrl = `/shipments/${shipmentId}/history`;
+        const { res, json } = await fetchDetail(historyUrl);
         return [String(shipmentId), res.ok ? json : null] as const;
       })
     );
@@ -848,9 +911,10 @@ export async function GET(req: NextRequest) {
     const historyMap = new Map<string, any>(historyEntries);
 
     const delayEntries = await Promise.all(
-      delayedShipmentIds.slice(0, 50).map(async (shipmentId: any) => {
-        const delaysUrl = `https://api.mercadolibre.com/shipments/${shipmentId}/delays`;
-        const { res, json } = await fetchJson(delaysUrl, accessToken);
+      delayedShipmentIds.map(async (shipmentId: any) => {
+        if (requestedType === "atrasos") return [String(shipmentId), verifiedDelays.get(String(shipmentId))] as const;
+        const delaysUrl = `/shipments/${shipmentId}/delays`;
+        const { res, json } = await fetchDetail(delaysUrl);
         return [String(shipmentId), res.ok ? json : null] as const;
       })
     );
@@ -867,16 +931,16 @@ export async function GET(req: NextRequest) {
         if (!orderId) return [orderId, null] as const;
         const packId = String(order?.pack_id ?? orderId);
 
-        const invoiceUrl = `https://api.mercadolibre.com/users/${encodeURIComponent(
+        const invoiceUrl = `/users/${encodeURIComponent(
           mlUserId
         )}/invoices/orders/${encodeURIComponent(orderId)}`;
-        const fiscalUrl = `https://api.mercadolibre.com/packs/${encodeURIComponent(
+        const fiscalUrl = `/packs/${encodeURIComponent(
           packId
         )}/fiscal_documents`;
         const [{ res: invoiceRes, json: invoiceJson }, { res: fiscalRes, json: fiscalJson }] =
           await Promise.all([
-            fetchJson(invoiceUrl, accessToken),
-            fetchJson(fiscalUrl, accessToken),
+            fetchDetail(invoiceUrl),
+            fetchDetail(fiscalUrl),
           ]);
 
         return [
@@ -1077,7 +1141,7 @@ export async function GET(req: NextRequest) {
         const delays = shipmentId ? delayMap.get(shipmentId) : null;
         const invoice = o?.id ? invoiceMap.get(String(o.id)) : null;
 
-        if (!shipment || !shipmentLooksDelayed(shipment)) return null;
+        if (!shipment || !(requestedType === "atrasos" ? verifiedDelays.has(String(shipmentId)) : shipmentLooksDelayed(shipment))) return null;
 
         const buyer = normalizeBuyer(o);
         const item = normalizeItem(o);
@@ -1241,24 +1305,23 @@ export async function GET(req: NextRequest) {
         },
         filterCounts,
         claimsTruncated,
+        delayReadIncomplete: requestedType === "atrasos" && detectedAtrasos < officialDelayCount,
         page,
         limit,
         total,
         totalPages,
         items: pagedItems,
         debug: {
-          ordersStatus: ordersRes.status,
-          claims1Status: claimsRes1.status,
-          claims2Status: claimsRes2.status,
+          ordersStatus,
+          claims1Status,
+          claims2Status,
+          delayReadStatus,
           shipmentCount: shipmentIds.length,
           delayedShipmentCount: delayedShipmentIds.length,
           leadTimeCount: leadTimeEntries.filter(([, value]) => value).length,
           slaCount: slaEntries.filter(([, value]) => value).length,
           historyCount: historyEntries.filter(([, value]) => value).length,
           delayCount: delayEntries.filter(([, value]) => value).length,
-          ordersUrl,
-          claimsUrl1,
-          claimsUrl2,
         },
       },
       { status: 200 }
