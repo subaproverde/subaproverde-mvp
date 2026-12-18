@@ -121,6 +121,35 @@ async function resolveSellerId({
   return String(newSeller.id);
 }
 
+async function checkOperationalAccess(accessToken: string, mlUserId: string) {
+  const claims = new URLSearchParams({
+    "players.role": "respondent",
+    "players.user_id": mlUserId,
+    limit: "1",
+  });
+  const orders = new URLSearchParams({ seller: mlUserId, limit: "1" });
+  const readStatus = async (path: string) => {
+    try {
+      const res = await fetch("https://api.mercadolibre.com" + path, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
+      await res.body?.cancel().catch(() => {});
+      return res.status;
+    } catch {
+      return 504;
+    }
+  };
+  const statuses = await Promise.all([
+    readStatus("/post-purchase/v1/claims/search?" + claims),
+    readStatus("/orders/search?" + orders),
+  ]);
+  if (statuses.every((status) => status >= 200 && status < 300)) return "verified";
+  if (statuses.some((status) => status === 401 || status === 403)) return "blocked";
+  return "unavailable";
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -164,7 +193,7 @@ export async function GET(req: NextRequest) {
 
     if (!tokenRes.ok) {
       return NextResponse.json(
-        { error: "Erro ao trocar code por token", tokenData },
+        { error: "O Mercado Livre não concluiu a troca da autorização pelo token." },
         { status: 500 }
       );
     }
@@ -286,7 +315,15 @@ export async function GET(req: NextRequest) {
     const origin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(req.url).origin;
 
     const destination = targetSellerId ? "/app/cases" : "/app";
-    return NextResponse.redirect(`${origin}${destination}?ml_connected=1&sellerId=${encodeURIComponent(sellerId)}`);
+    const query = new URLSearchParams({ sellerId });
+    if (targetSellerId) {
+      const access = await checkOperationalAccess(accessToken, mlUserId);
+      query.set("ml_access", access);
+      if (access === "verified") query.set("ml_connected", "1");
+    } else {
+      query.set("ml_connected", "1");
+    }
+    return NextResponse.redirect(`${origin}${destination}?${query}`);
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message ?? "Erro callback ML" },

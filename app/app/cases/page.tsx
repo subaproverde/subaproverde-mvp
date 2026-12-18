@@ -878,6 +878,23 @@ export default function CasesPage() {
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsReconnect, setNeedsReconnect] = useState(false);
+  const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("ml_access");
+    if (!result) return;
+    if (result === "blocked") {
+      setAuthorizationMessage("A SPV recebeu a autorização, mas o Mercado Livre ainda recusou o acesso a pedidos ou reclamações.");
+    } else if (result === "unavailable") {
+      setAuthorizationMessage("A SPV recebeu a autorização, mas a consulta de pedidos e reclamações não respondeu durante a verificação.");
+    } else if (result === "verified") {
+      setAuthorizationMessage("O Mercado Livre confirmou o acesso a pedidos e reclamações.");
+    }
+    url.searchParams.delete("ml_access");
+    url.searchParams.delete("ml_connected");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [reconnecting, setReconnecting] = useState(false);
   const [items, setItems] = useState<ImpactItem[]>([]);
   const [sellerId, setSellerId] = useState<string | null>(null);
@@ -1337,6 +1354,9 @@ useEffect(() => {
             </p>
           )}
 
+          {authorizationMessage && (
+            <p role="status" className="mt-3 text-sm text-spv-ink">{authorizationMessage}</p>
+          )}
           {error && (
             <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[12px] text-rose-200">
               <p>{error}</p>
