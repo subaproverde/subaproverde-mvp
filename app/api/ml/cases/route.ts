@@ -726,15 +726,24 @@ export async function GET(req: NextRequest) {
       const days = Math.min(365, Number(String(period ?? "").match(/\d+/)?.[0]) || 60);
       return new Date(Date.now() - days * 86_400_000).toISOString();
     };
-    const readError = (resource: string, status: number) => {
+    const failRead = (resource: string, status: number, upstream?: any) => {
       const detail = status === 403 ? "O Mercado Livre negou o acesso a"
         : status === 401 ? "O Mercado Livre recusou a autenticação para"
         : status === 429 ? "O Mercado Livre limitou temporariamente a consulta de"
         : "O Mercado Livre não disponibilizou";
-      return `${detail} ${resource} (HTTP ${status}).`;
+      const policyDenied = upstream?.code === "PA_UNAUTHORIZED_RESULT_FROM_POLICIES";
+      return NextResponse.json({
+        ok: false,
+        error: `${detail} ${resource} (HTTP ${status}).`,
+        ...(policyDenied ? { code: "PA_UNAUTHORIZED_RESULT_FROM_POLICIES" } : {}),
+        counts: {
+          reclamacoes: officialClaimsCount,
+          atrasos: officialDelayCount,
+          cancelamentos: officialCancelCount,
+          mediacoes: officialMediationCount,
+        },
+      }, { status: 502 });
     };
-    const failRead = (resource: string, status: number) =>
-      NextResponse.json({ ok: false, error: readError(resource, status) }, { status: 502 });
 
     const orders: any[] = [];
     const verifiedDelays = new Map<string, any>();
@@ -755,7 +764,7 @@ export async function GET(req: NextRequest) {
         const result = await safeFetch("/orders/search?" + params);
         ordersStatus = result.res.status;
         if (!result.res.ok) {
-          if (requestedType === "atrasos" && !orders.length) return failRead("a lista de pedidos", ordersStatus);
+          if (requestedType === "atrasos" && !orders.length) return failRead("pedidos", ordersStatus, result.json);
           break;
         }
         const pageOrders = asArray(result.json);
@@ -783,7 +792,7 @@ export async function GET(req: NextRequest) {
         if (delayReadStatus !== null || matches >= officialDelayCount || pageOrders.length < 50 || offset + 50 >= Number(result.json?.paging?.total ?? Infinity)) break;
       }
       if (requestedType === "atrasos" && !verifiedDelays.size && delayReadStatus !== null) {
-        return failRead("o detalhe dos envios com atraso", delayReadStatus);
+        return failRead("detalhes dos envios com atraso", delayReadStatus);
       }
     }
 
@@ -809,7 +818,7 @@ export async function GET(req: NextRequest) {
           claims1Status = result.res.status;
           if (!result.res.ok) {
             if (offset === 0 && (requestedType === "reclamacoes" || !requestedType)) {
-              return failRead("a lista de reclamações", claims1Status);
+              return failRead("reclamações", claims1Status, result.json);
             }
             claimsTruncated = offset > 0;
             break;
