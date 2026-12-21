@@ -1,4 +1,4 @@
-import { authErrorResponse, requireAdminRequest } from "@/lib/apiAuth";
+import { authErrorResponse, requireAdminRequest, supabaseApiAdmin } from "@/lib/apiAuth";
 import { getValidMlAccessToken } from "@/lib/mlToken";
 import { colors, scanProspects, type Level } from "@/lib/crm/prospecting";
 
@@ -20,9 +20,18 @@ export async function GET(req: Request) {
   }
   // Configuração explícita de uma conta operada pela Suba e autorizada para esta finalidade.
   // Não selecionar contas de clientes nem alternar tokens para contornar restrições.
-  const ownerSellerId = process.env.ML_PROSPECTING_SELLER_ID?.trim();
-  if (!ownerSellerId) return reply({ error: "A conta da Suba para este buscador ainda não foi configurada." }, 503);
+  let ownerSellerId = process.env.ML_PROSPECTING_SELLER_ID?.trim();
+  const nickname = process.env.ML_PROSPECTING_NICKNAME?.trim();
+  if (!ownerSellerId && !nickname) return reply({ error: "A conta da Suba para este buscador ainda não foi configurada." }, 503);
   try {
+    if (!ownerSellerId && nickname) {
+      const { data, error } = await supabaseApiAdmin.from("seller_accounts")
+        .select("seller_id,nickname").ilike("nickname", nickname).limit(3);
+      const ids = [...new Set((data ?? []).filter(row => row.nickname?.toLowerCase() === nickname.toLowerCase()).map(row => row.seller_id).filter((id): id is string => typeof id === "string" && id.length > 0))];
+      if (error || ids.length !== 1) return reply({ error: "Não foi possível identificar uma única conexão para a conta autorizada da Suba." }, 503);
+      ownerSellerId = ids[0];
+    }
+    if (!ownerSellerId) return reply({ error: "A conta autorizada da Suba não foi encontrada." }, 503);
     const { accessToken } = await getValidMlAccessToken(ownerSellerId);
     const deadline = AbortSignal.timeout(18_000);
     const read = async <T,>(path: string): Promise<T> => {
