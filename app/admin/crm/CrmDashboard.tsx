@@ -75,6 +75,7 @@ export default function CrmDashboard() {
 
       <nav className="grid gap-2 sm:grid-cols-2 min-[951px]:hidden" aria-label="Áreas do CRM">
         <WorkspaceLink href="/admin/crm/funil" icon={KanbanSquare} title="Funil" detail="Jornada dos leads" />
+        <WorkspaceLink href="/admin/crm/buscador-leads" icon={Search} title="Buscador de leads" detail="Lojas por reputação no Mercado Livre" />
         <WorkspaceLink href="/admin/crm/clientes" icon={UserRoundSearch} title="Clientes" detail="Cadastro e qualificação" />
         <WorkspaceLink href="/admin/crm/agenda" icon={CalendarDays} title="Agenda" detail="Atendimentos e follow-ups" />
         <WorkspaceLink href="/admin/crm/conversas" icon={MessageCircleMore} title="Conversas" detail="WhatsApp integrado" />
