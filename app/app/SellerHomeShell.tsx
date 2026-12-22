@@ -4,7 +4,7 @@ import { createContext, useEffect, useRef, useState, type ReactNode } from "reac
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, BrainCircuit, CircleDollarSign, ClipboardList, KanbanSquare, MessageCircle, ChevronRight, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, BrainCircuit, CircleDollarSign, ClipboardList, KanbanSquare, Search, MessageCircle, ChevronRight, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Users, X } from "lucide-react";
 import s from "./seller-home.module.css";
 
 export const SellerAdminContext = createContext(false);
@@ -43,6 +43,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
   const crmItems = [
     { href: "/admin/crm", label: "Visão do CRM", icon: LayoutDashboard },
     { href: "/admin/crm/funil", label: "Funil de vendas", icon: KanbanSquare },
+    { href: "/admin/crm/buscador-leads", label: "Buscador de leads", icon: Search },
     { href: "/admin/crm/clientes", label: "Clientes", icon: Users },
     { href: "/admin/crm/agenda", label: "Agenda", icon: CalendarDays },
     { href: "/admin/crm/conversas", label: "Conversas", icon: MessageCircle },
