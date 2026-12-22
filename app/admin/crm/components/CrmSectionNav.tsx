@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BrainCircuit, CalendarDays, CircleDollarSign, KanbanSquare, LayoutDashboard, MessageCircleMore, Sparkles, UsersRound } from "lucide-react";
+import { BarChart3, BrainCircuit, CalendarDays, CircleDollarSign, KanbanSquare, LayoutDashboard, Search, MessageCircleMore, Sparkles, UsersRound } from "lucide-react";
 
 const items = [
   { href: "/admin/crm", label: "Visão geral", icon: LayoutDashboard },
   { href: "/admin/crm/funil", label: "Funil", icon: KanbanSquare },
+  { href: "/admin/crm/buscador-leads", label: "Buscador de leads", icon: Search },
   { href: "/admin/crm/clientes", label: "Clientes", icon: UsersRound },
   { href: "/admin/crm/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/admin/crm/conversas", label: "Conversas", icon: MessageCircleMore },
