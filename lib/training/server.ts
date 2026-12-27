@@ -1,7 +1,7 @@
 import {cookies} from 'next/headers';
 import {NextResponse} from 'next/server';
 import {supabaseAdmin} from '@/lib/supabaseAdmin';
-import {hashToken,checkPassword,makeToken} from './crypto';
+import {hashToken,checkPassword,makeToken,checkActivation,hashPassword} from './crypto';
 import {validateCourse,validTrainingUsername,type Course} from './types';
 export const db=supabaseAdmin;
 export const cookieName=process.env.NODE_ENV==='production'?'__Secure-spv-training':'spv-training-local';
@@ -64,4 +64,25 @@ export async function logout(){
  if(r.error)return unavailable();
  }
  const res=reply({ok:true});res.cookies.set(cookieName,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',path:'/treinamento',maxAge:0});return res;
+}
+
+export async function activate(req:Request){
+ const v=await req.json().catch(()=>null);
+ const user=typeof v?.username==='string'?v.username.trim().toLowerCase():'';
+ const token=typeof v?.token==='string'?v.token:'';
+ const password=typeof v?.password==='string'?v.password:'';
+ const invalid=()=>reply({error:'Link inválido, expirado ou já utilizado.'},400);
+ if(!validTrainingUsername(user)||!(/^[A-Za-z0-9_-]{43}$/).test(token)||password.length<12||password.length>128)return invalid();
+ const ip=(req.headers.get('x-vercel-forwarded-for')||'unknown').split(',')[0].trim();
+ try{
+ if(!await limiter('activation-ip:'+hashToken(ip),12,15)||!await limiter('activation-user:'+hashToken(user),8,15))return reply({error:'Muitas tentativas. Aguarde alguns minutos.'},429);
+ const r=await db.from('spv_training_learners').select('id,password_hash,enabled').eq('username',user).maybeSingle();
+ if(r.error)return unavailable();
+ if(!r.data?.enabled||!checkActivation(token,r.data.password_hash))return invalid();
+ // Compare-and-swap consumes the invitation once; a disabled account cannot be reactivated by a link.
+ const saved=await db.from('spv_training_learners').update({password_hash:hashPassword(password)}).eq('id',r.data.id).eq('password_hash',r.data.password_hash).eq('enabled',true).select('id').maybeSingle();
+ if(saved.error)return unavailable();
+ if(!saved.data)return invalid();
+ return reply({ok:true});
+ }catch{return unavailable();}
 }

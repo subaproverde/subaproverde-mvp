@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {validateCourse,publicModules,grade,validTrainingUsername} from '../lib/training/types.ts';
-import {generatePassword,hashPassword,checkPassword,hashToken,makeToken} from '../lib/training/crypto.ts';
+import {generatePassword,hashPassword,checkPassword,hashToken,makeToken,checkActivation} from '../lib/training/crypto.ts';
 import {validateTutor,answerTutor} from '../lib/training/model.ts';
 const course={title:'Synthetic test',modules:[{id:'lesson-1',title:'Lesson',minutes:5,firstPage:1,lastPage:2,summary:'Only act on an authorized record.',points:['Evidence must be verified.'],example:'Example only.',quiz:{question:'Verify?',options:['No','Yes'],correct:1,explanation:'Verify before reporting.'}}]};
 assert(validateCourse(course));assert(!validateCourse({...course,modules:[course.modules[0],course.modules[0]]}));
@@ -17,3 +17,5 @@ assert.equal((await answerTutor('Question','lesson-1',course.modules,[{question:
 console.log('Training unit checks passed.');
 
 assert(validTrainingUsername('learner@example.com'));assert(validTrainingUsername('learner'));assert(!validTrainingUsername('bad @example.com'));assert(!validTrainingUsername('bad@example'));
+
+const t=makeToken();const record='a1:'+(Date.now()+60000)+':'+hashToken(t);assert(checkActivation(t,record));assert(!checkActivation(makeToken(),record));assert(!checkActivation(t,record,Date.now()+60001));assert(!checkPassword(t,record));

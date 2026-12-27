@@ -13,6 +13,7 @@ async function request(action:string,body?:object){
  return data;
 }
 export default function Training(){
+ const [activation,setActivation]=useState(''),[confirmPass,setConfirmPass]=useState(''),[notice,setNotice]=useState('');
  const [data,setData]=useState<Data|null>(null),[loading,setLoading]=useState(true),[user,setUser]=useState(''),[pass,setPass]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [selected,setSelected]=useState(''),[quiz,setQuiz]=useState<number|null>(null),[feedback,setFeedback]=useState<{correct:boolean;explanation:string}|null>(null),[questions,setQuestions]=useState<Question[]>([]),[draft,setDraft]=useState(''),[sending,setSending]=useState(false),[questionError,setQuestionError]=useState('');
  const [pending,setPending]=useState<{id:string;question:string;moduleId:string;askBruno:boolean}|null>(null);
@@ -20,7 +21,7 @@ export default function Training(){
  async function load(){
   setLoading(true);try{const d=await request('data');setData(d);setSelected(d.modules.find((m:PublicModule)=>!d.completed.includes(m.id))?.id??d.modules[0]?.id);setError('');}catch{setData(null)}finally{setLoading(false)}
  }
- useEffect(()=>{void load()},[]);
+ useEffect(()=>{const params=new URLSearchParams(window.location.hash.slice(1));const token=params.get('activate')||'';if(/^[a-zA-Z0-9_-]{43}$/.test(token)){setActivation(token);setUser(params.get('user')||'');window.history.replaceState(null,'',window.location.pathname+window.location.search);setLoading(false);}else void load()},[]);
  useEffect(()=>{
   if(!data)return;
   let active=true;
@@ -34,6 +35,7 @@ export default function Training(){
  const progress=data?.modules.length?Math.round(100*complete.length/data.modules.length):0;
  const history=[...questions].filter(q=>q.module_id===current?.id).reverse();
  async function signIn(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{await request('login',{username:user,password:pass});setPass('');await load()}catch(e){setError(e instanceof Error?e.message:'Falha ao entrar.')}finally{setBusy(false)}}
+ async function setupPassword(e:FormEvent){e.preventDefault();setError('');if(pass!==confirmPass){setError('As senhas não coincidem.');return;}setBusy(true);try{await request('activate',{username:user,token:activation,password:pass});setActivation('');setPass('');setConfirmPass('');setNotice('Senha definida. Entre com seu e-mail e a nova senha.');}catch(e){setError(e instanceof Error?e.message:'Não confirmei a ativação.')}finally{setBusy(false)}}
  async function signOut(){setBusy(true);try{await request('logout',{});setData(null);setQuestions([]);setPending(null)}catch(e){setQuestionError(String(e))}finally{setBusy(false)}}
  async function checkQuiz(){if(!current||quiz===null)return;setBusy(true);try{const r=await request('quiz',{moduleId:current.id,selected:quiz});setFeedback(r);if(r.correct&&data)setData({...data,completed:Array.from(new Set([...data.completed,current.id]))})}catch(e){setFeedback({correct:false,explanation:e instanceof Error?e.message:'Não confirmado. Tente novamente.'})}finally{setBusy(false)}}
  function choose(id:string){setSelected(id);setQuiz(null);setFeedback(null);setQuestionError('');setDraft('')}
@@ -48,8 +50,9 @@ export default function Training(){
  if(!data)return <main className={s.login}><section className={s.loginCard}>
   <Image src="/brand/suba-logo.png" width={190} height={65} alt="Suba Pro Verde" priority className={s.logo}/>
   <div className={s.eyebrow}><Lock size={15}/> ACESSO INDIVIDUAL</div>
-  <h1>Academia SPV</h1><p>Seu espaço de formação. Entre com as credenciais fornecidas pelo responsável.</p>
-  <form onSubmit={signIn}><label>Usuário<input autoComplete="username" required value={user} onChange={e=>setUser(e.target.value)} maxLength={254}/></label><label>Senha<input autoComplete="current-password" required type="password" value={pass} onChange={e=>setPass(e.target.value)} maxLength={128}/></label><button className={s.primary} disabled={busy}>{busy?'Entrando…':'Entrar no treinamento'}<ChevronRight size={18}/></button></form>
+  <h1>{activation?'Defina sua senha':'Academia SPV'}</h1><p>{activation?'Ativação individual. Escolha uma senha exclusiva para a Academia.':'Seu espaço de formação. Entre com as credenciais fornecidas pelo responsável.'}</p>
+  {notice&&<p className={s.success} role="status">{notice}</p>}
+  {activation?<form onSubmit={setupPassword}><label>E-mail ou usuário<input autoComplete="username" required value={user} onChange={e=>setUser(e.target.value)} maxLength={254}/></label><label>Nova senha<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={pass} onChange={e=>setPass(e.target.value)}/></label><label>Confirme a senha<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPass} onChange={e=>setConfirmPass(e.target.value)}/></label><button className={s.primary} disabled={busy}>{busy?'Salvando…':'Ativar acesso'}</button></form>:<form onSubmit={signIn}><label>Usuário<input autoComplete="username" required value={user} onChange={e=>setUser(e.target.value)} maxLength={254}/></label><label>Senha<input autoComplete="current-password" required type="password" value={pass} onChange={e=>setPass(e.target.value)} maxLength={128}/></label><button className={s.primary} disabled={busy}>{busy?'Entrando…':'Entrar no treinamento'}<ChevronRight size={18}/></button></form>}
   {error&&<p className={s.alert} role="alert">{error}</p>}
   <small><ShieldCheck size={15}/> Acesso exclusivo à academia. Não concede acesso ao CRM, sellers ou finanças.</small>
  </section></main>;

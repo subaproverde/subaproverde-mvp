@@ -1,4 +1,4 @@
-import { db,headers,reply,unavailable,unauth,learnerSession,courseFor,sameOrigin,login,logout,limiter,qFields } from '@/lib/training/server';
+import { db,headers,reply,unavailable,unauth,learnerSession,courseFor,sameOrigin,login,logout,activate,limiter,qFields } from '@/lib/training/server';
 import { publicModules,grade } from '@/lib/training/types';
 import { answerTutor,reviewResult } from '@/lib/training/model';
 export const dynamic='force-dynamic';
@@ -34,6 +34,7 @@ export async function POST(req:Request,{params}:Ctx) {
  if(Number(req.headers.get('content-length')||0)>10000)return reply({error:'Pedido grande demais.'},413);
  const {action}=await params;
  if(action==='login')return login(req);
+ if(action==='activate')return activate(req);
  if(action==='logout')return logout();
  try{
  const learner=await learnerSession();if(!learner)return unauth();
