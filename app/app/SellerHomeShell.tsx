@@ -4,8 +4,10 @@ import { createContext, useEffect, useRef, useState, type ReactNode } from "reac
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, BrainCircuit, CircleDollarSign, ClipboardList, KanbanSquare, MessageCircle, ChevronRight, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, BrainCircuit, GraduationCap, CircleDollarSign, ClipboardList, KanbanSquare, MessageCircle, ChevronRight, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Users, X } from "lucide-react";
 import s from "./seller-home.module.css";
+import { authFetch } from "@/lib/authFetch";
+import { isAdminEmail } from "@/lib/adminEmails";
 
 export const SellerAdminContext = createContext(false);
 
@@ -14,6 +16,17 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
   const [menu, setMenu] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
+  const [trainingPending,setTrainingPending]=useState(0);
+  const previousPending=useRef<number|null>(null);
+  useEffect(()=>{
+    if(mode!=="admin" || !isAdminEmail(email))return;
+    let active=true;
+    const refresh=async()=>{try{const r=await authFetch("/api/admin/training?count=1",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(!active||typeof j.pending!=="number")return;
+    if(previousPending.current!==null&&j.pending>previousPending.current&&typeof Notification!=="undefined"&&Notification.permission==="granted"){try{new Notification("Academia SPV",{body:"Nova dúvida de treinamento aguarda orientação."});}catch{/* Browser notification unsupported; badge remains. */}}
+    previousPending.current=j.pending;setTrainingPending(j.pending);
+    }catch{/* Keep last verified badge. */}};
+    void refresh();const timer=setInterval(refresh,30000);return()=>{active=false;clearInterval(timer)};
+  },[mode,email]);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -58,6 +71,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
     { href: "/app/visao-geral", label: "Visão geral", icon: LayoutDashboard },
     { href: "/admin/remocoes", label: "Remoções", icon: BriefcaseBusiness },
     { href: "/admin/bia", label: "Central da Bia", icon: BrainCircuit },
+    { href: "/admin/treinamento", label: trainingPending?`Academia SPV (${trainingPending})`:"Academia SPV", icon: GraduationCap },
     { href: "/app/sellers", label: "Sellers", icon: Users },
     { href: "/app/influencers", label: "Influencers", icon: Users },
   ];
@@ -83,6 +97,7 @@ export default function SellerHomeShell({ children, isAdmin, onConnect, mode = "
         {onConnect ? <button className={s.connect} disabled={connecting} onClick={async () => { setConnecting(true); setError(""); try { await onConnect(); } catch { setError("Não foi possível conectar. Tente novamente."); } finally { setConnecting(false); } }}>{connecting ? "Conectando…" : "Acessar Mercado Livre"}<ArrowUpRight size={16} /></button> : <span className={s.accountLabel}>{email || "Suba Pro Verde"}<small>Administração</small></span>}
       </header>
       {error && <p role="alert" className={s.connectionError}>{error}</p>}
+      {mode==="admin" && isAdminEmail(email) && trainingPending>0 && <Link href="/admin/treinamento" role="status" className={s.connectionError}>Academia SPV: {trainingPending} dúvida(s) aguardando orientação.</Link>}
       <main id="seller-summary" className={s.main}><SellerAdminContext.Provider value={isAdmin}>{children}</SellerAdminContext.Provider></main>
       <footer className={s.footer}><span>Suba Pro Verde · Radar SPV</span><span>Mais clareza. Menos ruído.</span></footer>
     </div>
