@@ -2,7 +2,7 @@ import {cookies} from 'next/headers';
 import {NextResponse} from 'next/server';
 import {supabaseAdmin} from '@/lib/supabaseAdmin';
 import {hashToken,checkPassword,makeToken} from './crypto';
-import {validateCourse,type Course} from './types';
+import {validateCourse,validTrainingUsername,type Course} from './types';
 export const db=supabaseAdmin;
 export const cookieName=process.env.NODE_ENV==='production'?'__Secure-spv-training':'spv-training-local';
 export const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'};
@@ -40,7 +40,7 @@ export async function courseFor(courseId:string):Promise<Course|null>{
 const dummy='s1:'+('0'.repeat(32))+':'+('0'.repeat(128));
 export async function login(req:Request){
  const v=await req.json().catch(()=>null); const username=typeof v?.username==='string'?v.username.trim().toLowerCase():'';const password=typeof v?.password==='string'?v.password:'';
- if(!/^[a-z0-9._-]{3,40}$/.test(username)||!password||password.length>128)return reply({error:'Usuário ou senha inválidos.'},401);
+ if(!validTrainingUsername(username)||!password||password.length>128)return reply({error:'Usuário ou senha inválidos.'},401);
  const clientIp=(req.headers.get('x-vercel-forwarded-for')||'unknown').split(',')[0].trim();
  try{
  if(!await limiter('login-ip:'+hashToken(clientIp),12,15)||!await limiter('login-account:'+hashToken(username),10,15))return reply({error:'Muitas tentativas. Aguarde alguns minutos.'},429);

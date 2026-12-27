@@ -49,7 +49,7 @@ export default function Training(){
   <Image src="/brand/suba-logo.png" width={190} height={65} alt="Suba Pro Verde" priority className={s.logo}/>
   <div className={s.eyebrow}><Lock size={15}/> ACESSO INDIVIDUAL</div>
   <h1>Academia SPV</h1><p>Seu espaço de formação. Entre com as credenciais fornecidas pelo responsável.</p>
-  <form onSubmit={signIn}><label>Usuário<input autoComplete="username" required value={user} onChange={e=>setUser(e.target.value)} maxLength={40}/></label><label>Senha<input autoComplete="current-password" required type="password" value={pass} onChange={e=>setPass(e.target.value)} maxLength={128}/></label><button className={s.primary} disabled={busy}>{busy?'Entrando…':'Entrar no treinamento'}<ChevronRight size={18}/></button></form>
+  <form onSubmit={signIn}><label>Usuário<input autoComplete="username" required value={user} onChange={e=>setUser(e.target.value)} maxLength={254}/></label><label>Senha<input autoComplete="current-password" required type="password" value={pass} onChange={e=>setPass(e.target.value)} maxLength={128}/></label><button className={s.primary} disabled={busy}>{busy?'Entrando…':'Entrar no treinamento'}<ChevronRight size={18}/></button></form>
   {error&&<p className={s.alert} role="alert">{error}</p>}
   <small><ShieldCheck size={15}/> Acesso exclusivo à academia. Não concede acesso ao CRM, sellers ou finanças.</small>
  </section></main>;

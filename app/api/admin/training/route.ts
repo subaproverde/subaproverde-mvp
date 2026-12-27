@@ -2,7 +2,7 @@ import {requireAdminRequest} from '@/lib/apiAuth';
 import {isAdminEmail} from '@/lib/adminEmails';
 import {db,reply,unavailable,qFields,sameOrigin} from '@/lib/training/server';
 import {generatePassword,hashPassword} from '@/lib/training/crypto';
-import {validateCourse} from '@/lib/training/types';
+import {validateCourse,validTrainingUsername} from '@/lib/training/types';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 async function owner(req:Request){
@@ -29,15 +29,23 @@ export async function POST(req:Request){
  const admin=await owner(req);if(!admin)return reply({error:'Acesso exclusivo do responsável pelo treinamento.'},403);
  if(Number(req.headers.get('content-length')||0)>3_200_000)return reply({error:'Arquivo acima do limite.'},413);
  const b=await req.json().catch(()=>null);
- if(b?.op==='setup'){
+ if(b?.op==='setup'||b?.op==='create-learner'){
  const name=typeof b.name==='string'?b.name.trim():'';
  const user=typeof b.username==='string'?b.username.trim().toLowerCase():'';
  const pdf=typeof b.pdf==='string'?b.pdf:'';
- if(!name||name.length>100||!/^[a-z0-9._-]{3,40}$/.test(user)||!validateCourse(b.course)||pdf.length>2_800_000||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(pdf))return reply({error:'Informe usuário, nome, currículo JSON válido e PDF.'},400);
- const pass=generatePassword();
+ const supplied=typeof b.password==='string'?b.password:'';
+ if(supplied&&(supplied.length<12||supplied.length>128))return reply({error:'A senha deve ter entre 12 e 128 caracteres.'},400);
+ if(!name||name.length>100||!validTrainingUsername(user))return reply({error:'Informe nome e usuário ou e-mail válido.'},400);
+ const pass=supplied||generatePassword();
+ if(b.op==='create-learner'){
+ const created=await db.from('spv_training_learners').insert({username:user,display_name:name,password_hash:hashPassword(pass),course_id:'onboarding-v1'}).select('id').single();
+ if(created.error)return reply({error:created.error.code==='23505'?'Aluno já existe; não alterei a senha.':'O cadastro não foi confirmado.'},created.error.code==='23505'?409:503);
+ return reply({ok:true,username:user,...(!supplied?{password:pass}:{}),id:created.data.id},201);
+ }
+ if(!validateCourse(b.course)||pdf.length>2_800_000||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(pdf))return reply({error:'Informe usuário, nome, currículo JSON válido e PDF.'},400);
  const res=await db.rpc('spv_training_setup',{p_title:b.course.title,p_modules:b.course.modules,p_pdf:pdf,p_user:user,p_name:name,p_hash:hashPassword(pass)});
  if(res.error)return reply({error:res.error.code==='23505'?'Aluno já existe; não alterei a senha.':'A configuração não foi confirmada no banco.'},res.error.code==='23505'?409:503);
- return reply({ok:true,username:user,password:pass,id:res.data},201);
+ return reply({ok:true,username:user,...(!supplied?{password:pass}:{}),id:res.data},201);
  }
  if(b?.op==='answer'){
  const answer=typeof b.answer==='string'?b.answer.trim():'';

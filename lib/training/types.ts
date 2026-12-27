@@ -22,3 +22,7 @@ export function grade(module:Module,selected:unknown) {
  const correct=selected===module.quiz.correct;
  return {correct,explanation:correct?module.quiz.explanation:'Revise o módulo e tente novamente. A resposta certa será exibida quando acertar.'};
 }
+
+export function validTrainingUsername(value:string){
+ return /^[a-z0-9._-]{3,40}$/.test(value)||(value.length<=254&&/^[a-z0-9._+%-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(value));
+}
